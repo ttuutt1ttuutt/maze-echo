@@ -34,27 +34,63 @@ footer{font-size:14px}
 .full{grid-template-columns:1fr}
 .full article:first-child{display:none}
 .full .scene{height:55vh;flex:auto}
-@media(max-width:760px){section{grid-template-columns:1fr;gap:10px;margin:12px 0}article{padding:10px}article:last-child{grid-row:1}.scene{min-height:190px}#map{width:min(100%,36vh);margin:auto}main{padding:15px 0}button{padding:9px}nav{margin-top:6px}.row{margin-bottom:8px}p{font-size:14px}}
+@media(max-width:760px){section{grid-template-columns:1fr;gap:10px;margin:12px 0}article{padding:10px}article:last-of-type{grid-row:1}.scene{min-height:190px}#map{width:min(100%,36vh);margin:auto}main{padding:15px 0}button{padding:9px}nav{margin-top:6px}.row{margin-bottom:8px}p{font-size:14px}}
+button:disabled{opacity:.45;cursor:default}
+dialog,#summary{background:#1b1431;color:inherit;border:1px solid #634991;border-radius:16px;padding:22px}
+dialog{width:min(420px,94vw)}
+dialog::backdrop{background:#09051edb}
+select,input{display:block;width:100%;background:#100c21;color:white;padding:12px;margin:6px 0 16px;border:1px solid #645382;border-radius:8px;font:inherit}
+#launch,#fresh{background:#ff91d2;color:#180e29}
+#clock{font: bold 18px monospace}
+.solo{grid-template-columns:min(100%,62vh);justify-content:center}
+.solo article:last-of-type,.review article:last-of-type,.review nav,.review+footer{display:none}
+.review{grid-template-columns:1.3fr 1fr;align-items:center}
+.solo #map,.review #map{width:100%}
+#summary strong{font-size:32px;color:#74fce2}
+#summary p{margin:10px 0}
+@media(max-width:760px){.review{grid-template-columns:1fr}.review #map{width:min(100%,45vh)}}
 </style>
 <main>
 <header><h1>MAZE <em>ECHO</em></h1><div>
-<button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">↻ New maze</button></div></header>
-<p>Explore the maze and redraw its walls. Click a grid edge to add or erase a wall.</p>
+<button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">New game</button></div></header>
+<div class="row" style="margin-top:20px"><span id="mode"></span><span id="clock"></span></div>
+<p id="guide"></p>
+<dialog id="setup">
+<form id="settings">
+<h2>New game</h2>
+<label>Mode<select id="kind"><option>Ranked</option><option>Practice</option></select></label>
+<label>Difficulty<select id="size"><option value="5">Easy · 5 × 5</option><option value="8" selected>Normal · 8 × 8</option><option value="12">Hard · 12 × 12</option><option value="16">Expert · 16 × 16</option></select></label>
+<label>Maze code<input id="code" maxlength="24" placeholder="Leave blank for a random maze"></label>
+<button type="button" id="daily">Use today's maze</button>
+<p id="rules"></p>
+<button type="button" id="cancel">Cancel</button> <button id="launch">Start game</button>
+</form></dialog>
 <section>
 <article><div class="row">YOUR MAP <span id="count"></span></div>
 <canvas id="map" width="800" height="800" aria-label="Editable maze grid"></canvas>
-<nav><button id="undo">↶ Undo</button><button id="check">Check map</button></nav></article>
+<nav><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
 <div class="scene"><canvas id="view"></canvas><span id="heading"></span></div>
 <nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav></article>
-</section>
-<footer><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <kbd>T</kbd> Trail &nbsp; <kbd>M</kbd> Toggle map</small>
-<small><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></footer>
+<aside id="summary" hidden></aside></section>
+<footer><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <i id="trailKey"><kbd>T</kbd> Trail</i> &nbsp; <kbd>M</kbd> Toggle map</small>
+<small id="legend"><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></footer>
 <div id="message" role="status"></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), map=$('map'), view=$('view')
-const n=8, dirs=[[0,-1],[1,0],[0,1],[-1,0]]
+const board=document.querySelector('section')
+let n=8,ranked=false,finished=false,drawing=false,started,limit,distance,hints,stroke,redoStack
+const limits={5:300,8:480,12:600,16:480}
+function timeLabel(seconds){
+ return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+}
+function randomizer(code){
+ let state=1
+ for(const ch of code)state=(Math.imul(state,31)+ch.charCodeAt(0))>>>0
+ return ()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296)
+}
+const dirs=[[0,-1],[1,0],[0,1],[-1,0]]
 let px,py,angle,showTrail=true,walls,marks,seen,historyStack,hover
 // Each edge is stored once, by its upper or left endpoint.
 function edge(i,j,k){
@@ -62,10 +98,25 @@ function edge(i,j,k){
 }
 const inside=(i,j)=>i>=0&&j>=0&&i<n&&j<n
 function start(){
+ n=Number($('size').value)
+ const code=$('code').value.trim()||Math.random().toString(36).slice(2,9)
+ const random=randomizer(code)
+ limit=limits[n]
+ finished=drawing=false
+ distance=hints=0
+ stroke=null;redoStack=[]
+ $('summary').hidden=true
+ $('mode').textContent=(ranked?'RANKED':'PRACTICE')+' · '+n+' × '+n+' · '+code
+ for(const id of ['heading','visited','legend','trailKey','hint','trail'])$(id).hidden=ranked
+ $('toggle').hidden=false
+ $('fresh').textContent='New game'
+ started=performance.now()
+ layout()
+
  walls=new Set()
  for(let i=0;i<n;i++)for(let j=0;j<n;j++)
   for(let k=0;k<4;k++)walls.add(edge(i,j,k))
- const x=3,y=7
+ const x=Math.floor((n-1)/2),y=n-1
  px=x+.5;py=y+.5;angle=0
  const stack=[[x,y]], carved=new Set([x+y*n])
  while(stack.length){
@@ -75,7 +126,7 @@ function start(){
    return inside(a,b)&&!carved.has(a+b*n)
   })
   if(!options.length){stack.pop();continue}
-  const k=carved.size<=3?0:options[Math.floor(Math.random()*options.length)]
+  const k=carved.size<=3?0:options[Math.floor(random()*options.length)]
   walls.delete(edge(i,j,k))
   const a=i+dirs[k][0],b=j+dirs[k][1]
   stack.push([a,b]);carved.add(a+b*n)
@@ -86,13 +137,13 @@ function start(){
 }
 function drawMap(){
  const c=map.getContext('2d')
- c.shadowBlur=0;c.setTransform(96,0,0,96,16,16)
- c.fillStyle='#0f0c21';c.fillRect(-1,-1,10,10)
+ c.shadowBlur=0;c.setTransform(768/n,0,0,768/n,16,16);c.lineCap="butt";c.setLineDash([])
+ c.fillStyle='#0f0c21';c.fillRect(-1,-1,n+2,n+2)
  function line(id,color,width){
   const [a,b,v]=id.split(',').map(Number)
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(a+1-v,b+v);c.stroke()
  }
- if(showTrail)for(const id of seen){
+ if(showTrail&&!ranked&&!finished)for(const id of seen){
   const a=id%n,b=Math.floor(id/n)
   c.fillStyle='#16303e';c.fillRect(a,b,1,1)
   c.fillStyle='#68dece';c.beginPath();c.arc(a+.5,b+.5,.065,0,7);c.fill()
@@ -104,40 +155,123 @@ function drawMap(){
   c.fillStyle='#9486ba';c.fillRect(i-.035,j-.035,.07,.07)
  }
  c.lineCap='round'
+ $('count').textContent=marks.size+' / '+(walls.size-4*n)+' WALLS'
+ $('undo').disabled=!historyStack.length
+ $('redo').disabled=!redoStack.length
+ if(finished){
+  for(const id of marks)line(id,walls.has(id)?'#74fce2':'#ff546f',.13)
+  c.setLineDash([.16,.12])
+  for(const id of walls)if(interior(id)&&!marks.has(id))line(id,'#ffcd62',.11)
+  return
+ }
  for(const id of marks)line(id,'#ff76c8',.105)
  if(hover)line(hover,'#fff9',.075)
+ if(ranked)return
  c.translate(px,py);c.rotate(angle);c.scale(.65,.65)
  c.fillStyle='#74fce2';c.shadowColor=c.fillStyle;c.shadowBlur=18
  c.beginPath();c.moveTo(0,-.32);c.lineTo(.25,.25);c.lineTo(0,.14);c.lineTo(-.25,.25);c.fill()
- $('count').textContent=marks.size+' / '+(walls.size-4*n)+' WALLS'
- $('undo').disabled=!historyStack.length
 }
-function edit(id){
- if(marks.has(id))marks.delete(id);else marks.add(id)
- $('message').textContent='';drawMap()
+function interior(id){
+ const [a,b,v]=id.split(',').map(Number)
+ return (v?a:b)%n!==0
 }
 function target(e){
  const r=map.getBoundingClientRect()
- const a=((e.clientX-r.left)*800/r.width-16)/96,b=((e.clientY-r.top)*800/r.height-16)/96
+ const a=((e.clientX-r.left)*800/r.width-16)*n/768,b=((e.clientY-r.top)*800/r.height-16)*n/768
  if(!inside(a,b))return null
  const u=a%1,v=b%1
- return edge(Math.floor(a),Math.floor(b),Math.abs(u-.5)>Math.abs(v-.5)?(u>.5?1:3):(v>.5?2:0))
+ const vertical=stroke?stroke.vertical:Math.abs(u-.5)>Math.abs(v-.5)
+ const id=edge(Math.floor(a),Math.floor(b),vertical?(u>.5?1:3):(v>.5?2:0))
+ return interior(id)?id:null
 }
-map.onpointermove=e=>{hover=target(e);drawMap()}
-map.onpointerleave=()=>{hover=null;drawMap()}
+function paint(e){
+ if(finished||!stroke||stroke.pointer!==e.pointerId)return
+ const id=target(e)
+ if(!id)return
+ const [a,b]=id.split(',').map(Number)
+ const along=stroke.vertical?b:a
+ if((stroke.vertical?a:b)!==stroke.fixed)return
+ for(let i=Math.min(stroke.start,along);i<=Math.max(stroke.start,along);i++){
+  const key=stroke.vertical?edge(a,i,3):edge(i,b,0)
+  if(stroke.erase)marks.delete(key);else marks.add(key)
+ }
+ drawMap()
+}
+map.oncontextmenu=e=>e.preventDefault()
 map.onpointerdown=e=>{
+ if(finished||stroke)return
  const id=target(e)
  if(!id)return
  const [a,b,v]=id.split(',').map(Number)
- if((v?a:b)%n){historyStack.push(id);edit(id)}
+ if(e.button===2&&!marks.has(id))return
+ historyStack.push(new Set(marks));redoStack=[]
+ stroke={pointer:e.pointerId,vertical:v,fixed:v?a:b,start:v?b:a,erase:e.button===2||marks.has(id)}
+ map.setPointerCapture(e.pointerId)
+ $('message').textContent=''
+ hover=null;paint(e)
 }
-$('undo').onclick=()=>{if(historyStack.length)edit(historyStack.pop())}
-$('check').onclick=()=>{
+map.onpointermove=e=>{
+ if(stroke)return paint(e)
+ hover=target(e);drawMap()
+}
+map.onlostpointercapture=()=>{stroke=null}
+map.onpointerleave=()=>{hover=null;drawMap()}
+function restore(from,to){
+ if(!from.length||finished)return
+ to.push(marks);marks=from.pop();$('message').textContent='';drawMap()
+}
+$('undo').onclick=()=>restore(historyStack,redoStack)
+$('redo').onclick=()=>restore(redoStack,historyStack)
+function result(){
+ const total=walls.size-4*n
  const wrong=[...marks].filter(id=>!walls.has(id)).length
- const missing=walls.size-4*n-marks.size+wrong
- $('message').textContent=wrong+missing?missing+' missing · '+wrong+' misplaced. Keep exploring!':'Perfect map! You reconstructed the entire maze.'
+ const correct=marks.size-wrong
+ return {correct,wrong,missing:total-correct,accuracy:correct/(total+wrong)}
+}
+$('hint').onclick=()=>{
+ if(ranked||finished)return
+ hints++
+ const {wrong,missing}=result()
+ $('message').textContent=missing+' missing · '+wrong+' misplaced. Check used.'
+}
+$('check').onclick=()=>{
+ if(!finished&&confirm('Submit this map? This ends your run.'))finish()
+}
+function finish(){
+ if(finished)return
+ finished=true
+ const elapsed=Math.floor((performance.now()-started)/1000)
+ const expired=ranked&&elapsed>=limit
+ const seconds=expired?limit:elapsed
+ const {correct,wrong,missing,accuracy}=result()
+ // Scale bonuses by map accuracy so a blank submission earns zero.
+ const base=Math.round(5000*accuracy)
+ const speed=Math.round(2000*accuracy*Math.max(0,1-seconds/limit))
+ const efficiency=Math.round(2000*accuracy*Math.min(1,(n*n-1)/Math.max(1,distance)))
+ const bonus=hints?0:Math.round(1000*accuracy)
+ const score=base+speed+efficiency+bonus
+ const grade=score>=9500?'S+':score>=9000?'S':score>=8000?'A':score>=6500?'B':score>=5000?'C':'D'
+ const key='maze-echo-v1-'+ranked+'-'+n
+ let record=''
+ try{
+  const best=Math.max(score,Number(localStorage.getItem(key)))
+  localStorage.setItem(key,best)
+  record='Personal best on this device · '+best
+ }catch{}
+ layout()
+ $('clock').textContent=timeLabel(seconds)+' elapsed'
+ $('message').textContent=''
+ $('summary').hidden=false
+ $('summary').innerHTML=`<h2>${expired?'Time’s up':'Map review'}</h2>
+ <strong>${grade} · ${score.toLocaleString()}</strong> / 10,000
+ <p>${(100*accuracy).toFixed(1)}% accuracy · ${distance.toFixed(1)} tiles traveled</p>
+ <p><span>━ ${correct} correct</span> · <b style="color:#ff546f">━ ${wrong} extra</b> · <b style="color:#ffcd62">┄ ${missing} missing</b></p>
+ <p>Map +${base} · Speed +${speed}<br>Efficiency +${efficiency} · No checks +${bonus}</p>
+ <small>${record}</small>`
+ drawMap()
 }
 $('trail').onclick=()=>{
+ if(ranked||finished)return
  showTrail=!showTrail
  $('trail').textContent=showTrail?'Hide trail':'Show trail'
  $('trail').setAttribute('aria-pressed',showTrail)
@@ -154,6 +288,7 @@ function clearAt(x,y){
 const keys=new Set(),buttons=new Map()
 let drag=null,turn=0,last=performance.now()
 document.onkeydown=e=>{
+ if($('setup').open||finished)return
  if(e.ctrlKey||e.altKey||e.metaKey)return
  const k=e.key.toLowerCase()
  if(k==='m'||k==='t'){
@@ -183,9 +318,17 @@ view.onpointermove=e=>{
 }
 view.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
 function frame(now){
- const dt=Math.min(.05,(now-last)/1000)
+ const dt=Math.max(0,Math.min(.05,(now-last)/1000))
  last=now
- if(keys.size||buttons.size||turn){
+ if(!finished){
+  const elapsed=Math.floor((performance.now()-started)/1000)
+  if(ranked&&elapsed>=limit){$('setup').close();finish()}
+  else{
+   const label=timeLabel(ranked?limit-elapsed:elapsed)+(ranked?' left':' elapsed')
+   if($('clock').textContent!==label)$('clock').textContent=label
+  }
+ }
+ if(!finished&&!drawing&&!$('setup').open&&(keys.size||buttons.size||turn)){
   const active=new Set([...keys,...buttons.values()])
   const held=k=>active.has(k)
   angle+=turn+dt*2.3*(held('arrowright')-held('arrowleft'))
@@ -196,23 +339,56 @@ function frame(now){
   const nx=px+step*(Math.sin(angle)*forward+Math.cos(angle)*side)
   const ny=py+step*(-Math.cos(angle)*forward+Math.sin(angle)*side)
   // Resolve each axis separately to slide along walls.
+  const ox=px,oy=py
   if(clearAt(nx,py))px=nx
   if(clearAt(px,ny))py=ny
+  distance+=Math.hypot(px-ox,py-oy)
   seen.add(Math.floor(px)+n*Math.floor(py))
   render()
  }
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
-$('toggle').onclick=()=>{$('toggle').textContent=document.querySelector('section').classList.toggle('full')?'Show map':'Hide map'}
-$('fresh').onclick=()=>{if((seen.size===1&&!marks.size)||confirm('Replace this maze and your drawing?'))start()}
+function layout(){
+ keys.clear();buttons.clear();drag=null;turn=0;stroke=null
+ board.className=finished?'review':ranked?(drawing?'solo':'full'):''
+ $('toggle').hidden=finished
+ $('trail').hidden=finished||ranked
+ $('toggle').textContent=ranked?(drawing?'Explore':'Draw map'):'Hide map'
+ $('guide').textContent=finished?'Compare your drawing with the maze.':ranked&&!drawing?
+   'Start at column '+(Math.floor((n-1)/2)+1)+' on the bottom row, facing north. Press M to draw. The clock keeps running.':
+  'Click or drag along edges to draw. Start on a wall to erase. '+(ranked?'M returns to exploration.':'Check gives feedback and costs the no-check bonus.')
+}
+$('toggle').onclick=()=>{
+ if(finished)return
+ if(ranked){drawing=!drawing;layout();render()}
+ else $('toggle').textContent=board.classList.toggle('full')?'Show map':'Hide map'
+}
+function rules(){
+ $('rules').textContent=$('kind').value==='Ranked'?
+  timeLabel(limits[$('size').value])+' countdown · One submission. Switch views with M. No position, compass, trail or checks.':
+  'No time limit. Split view with optional trail and map checks.'
+}
+$('kind').onchange=$('size').onchange=rules
+$('daily').onclick=()=>{$('code').value=new Date().toISOString().slice(0,10)}
+$('fresh').onclick=()=>{
+ keys.clear();buttons.clear();rules();$('setup').showModal()
+}
+$('cancel').onclick=()=>$('setup').close()
+$('settings').onsubmit=e=>{
+ e.preventDefault()
+ if(!finished&&(marks.size||distance||ranked)&&!confirm('Discard the current run?'))return
+ ranked=$('kind').value==='Ranked'
+ $('setup').close();start()
+}
 // Cast a ray through each screen column, stepping across grid boundaries.
 function render(){
  drawMap()
  const x=Math.floor(px),y=Math.floor(py)
  const degrees=(Math.round(angle*180/Math.PI)%360+360)%360
  $('heading').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(degrees/45)%8]+' '+degrees+'°'+' · '+String.fromCharCode(65+x)+(y+1)
- $('visited').textContent=seen.size+' / 64 VISITED'
+ $('visited').textContent=seen.size+' / '+n*n+' VISITED'
+ if(drawing||finished)return
  const c=view.getContext('2d'),w=view.clientWidth,h=view.clientHeight
  if(view.width!==w)view.width=w
  if(view.height!==h)view.height=h
