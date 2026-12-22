@@ -44,11 +44,13 @@ with sync_playwright() as p:
             page.keyboard.down("PageDown")
             page.wait_for_function("pitch<-.55")
             page.keyboard.up("PageDown")
+        before = ev("[px,py,angle]")
         page.keyboard.down("w")
         page.wait_for_function("climb!==null")
         page.keyboard.up("w")
         page.wait_for_function("z=>level===z&&sheet===z", arg=dest)
         assert ev("pz===level+.5 && !climb")
+        assert ev("[px,py,angle]") == before
     assert ev("route.some(tile=>storey(tile)===1)")
     ev("angle=pitch=0")
     rect = page.locator("#view").bounding_box()

@@ -12,12 +12,18 @@ One board lists every perfect ranked finish across sizes, fastest first. Puzzle 
 
 Shared and local games use separate storage. The server shares nicknames, tags, times and routes with its users. It is intended for friendly competition with trusted players. Names are unverified, routes are client-reported and the browser knows the solution. It has no account system or anti-cheat. A server restart or an hour without a heartbeat invalidates unfinished server runs. Completed times persist in SQLite.
 
+## Play together
+
+Open the same Python server address on both devices. GitHub Pages alone cannot host rooms. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Play together → Create room**. Give the eight-character key to one friend. They can choose **Play together**, enter the key and join without configuring the puzzle.
+
+Your partner appears in blue. Capture the Treasure shares pickups, while each player keeps their own drawings and stopwatch. Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
+
 ## Controls and other modes
 
 - Move with WASD. Drag to turn or use the arrow keys. L locks the mouse and Escape releases it. Release and press movement keys again after changing views.
 - M switches views. Click or drag to draw walls. Start on a marked edge or right-click to erase.
 - Practice offers a trail (T), compass and optional checks. Memory gives you up to three minutes to study before switching permanently to drawing.
-- In Treasure Hunt, walk through three floating gold diamonds and use **Mark treasure** to pin their cells. Click a pin to remove it. Colored outlines on walls are landmarks.
+- In Treasure Hunt, walk through three floating gold diamonds and use **Mark treasure** to pin their cells. Click a pin to remove it.
 - Non-ranked games can use the Loops and rooms layout. Sound is optional.
 
 ## Browser tests
@@ -42,4 +48,4 @@ Choose **Capture the Treasure** to navigate with a complete map. Your location i
 
 In a 3D game, choose **Cube view** or press **C**. Drag to orbit, scroll or use the zoom slider, and select a floor to highlight its walls. **Solo floor** switches to a top-down view of that floor. Turn it off to restore the previous angle. **Reset view** centers the full cube and highlights your floor. Close with **C** or **Escape**.
 
-Teal marks your position and heading, pink marks ladders, gold marks remaining treasures, and gray marks collected treasures. The overview reveals the complete maze and treasure locations in Practice and both treasure modes. Ranked and Memory unlock it only after submission. Movement stops while inspecting the cube and the stopwatch continues.
+Teal marks your position and heading, pink marks ladders, gold marks remaining treasures, and gray marks collected treasures. The overview reveals the complete maze and treasure locations in Practice and both treasure modes. Ranked and Memory unlock it only after submission. The cube replaces the left map. Keep moving with WASD while you rotate it. The player marker follows your position and heading live.

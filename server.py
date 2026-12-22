@@ -57,8 +57,70 @@ def clean(value, length):
     return value.strip()
 
 
+# Ephemeral two-player rooms. Calls are serialized under the same lock as races.
+rooms = {}
+
+
+def explore(path, data, now):
+    for key, room in list(rooms.items()):
+        for token, player in list(room["players"].items()):
+            if now - player["last"] > 90:
+                del room["players"][token]
+        if not room["players"]:
+            del rooms[key]
+
+    if path == "/api/room/create":
+        size, levels = data["size"], data["levels"]
+        if type(size) is not int or size not in (5, 8, 12, 16) or len(rooms) >= 500:
+            raise ValueError
+        if type(levels) is not int or levels not in (1, size):
+            raise ValueError
+        if data["mode"] not in ("Practice", "Treasure Hunt", "Capture the Treasure"):
+            raise ValueError
+        settings = dict(size=size, levels=levels, code=clean(data["code"], 24),
+                        mode=data["mode"], loops=bool(data["loops"]))
+        key = secrets.token_hex(4).upper()
+        while key in rooms:
+            key = secrets.token_hex(4).upper()
+        rooms[key] = dict(settings=settings, players={}, collected=set())
+    else:
+        key = clean(data["key"], 8).upper()
+    room = rooms.get(key)
+    if not room:
+        return {"error": "Room not found or expired."}
+    players = room["players"]
+    if path in ("/api/room/create", "/api/room/join"):
+        if len(players) >= 2:
+            return {"error": "Both places are taken."}
+        token = secrets.token_urlsafe()
+        players[token] = dict(name=clean(data["name"], 20), last=now, position=None)
+        return dict(key=key, token=token, **room["settings"])
+    player = players.get(data["token"])
+    if not player:
+        return {"error": "Session expired. Join again."}
+    if path == "/api/room/leave":
+        del players[data["token"]]
+        return {}
+    if path != "/api/room/update":
+        raise ValueError
+    size, levels = room["settings"]["size"], room["settings"]["levels"]
+    x, y, z, angle = data["position"]
+    if not (0 <= x < size and 0 <= y < size and 0 <= z < levels and -7 < angle < 7):
+        raise ValueError
+    player.update(position=[x, y, z, angle], last=now)
+    if room["settings"]["mode"] == "Capture the Treasure":
+        for tile in data["found"]:
+            if type(tile) is not int or not 0 <= tile < size*size*levels:
+                raise ValueError
+            room["collected"].add(tile)
+    other = next((p for p in players.values() if p is not player and p["position"]), None)
+    return dict(peer=other, found=sorted(room["collected"]))
+
+
 def action(path, data):
     now = time.monotonic()
+    if path.startswith("/api/room/"):
+        return explore(path, data, now)
     for token in list(runs):
         if now - runs[token]["last"] > 3600:
             del runs[token]

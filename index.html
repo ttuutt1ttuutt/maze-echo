@@ -43,7 +43,7 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 #launch,#fresh{background:#ff91d2;color:#180e29}
 #clock{font: bold 18px monospace}
 .solo{grid-template-columns:min(100%,62vh);justify-content:center}
-.solo article:last-of-type,.review article:last-of-type,.review nav,.review+footer{display:none}
+.solo article:last-of-type,.review article:last-of-type,.review #drawingTools{display:none}
 .review{grid-template-columns:1.3fr 1fr;align-items:center}
 .solo #map,.review #map{width:100%}
 #summary strong{font-size:32px;color:#74fce2}
@@ -74,23 +74,66 @@ header div{display:flex;flex-wrap:wrap;gap:6px}
 #cube .row{letter-spacing:1px}
 #cube small{display:block;margin-top:10px;line-height:1.5}
 #overview{border-color:#9481c6}
+main{width:min(1560px,96%);padding:2vh 0}
+h1{font-size:clamp(23px,2.7vw,42px)}
+header{gap:10px}
+header button,#playMode{padding:9px 12px;font-size:14px}
+#playMode{margin:0;width:auto;background:#24193b;color:#ffaad9;font-weight:bold}
+#mode,#company,#race{font:13px monospace;overflow-wrap:anywhere}
+#mode{margin-right:auto}
+#company:not(:empty),#race:not(:empty){margin-top:8px}
+section{grid-template-columns:min(39%,64vh) 1fr;margin:2vh 0 1vh;gap:12px}
+article{padding:10px;border-radius:10px}
+.row{margin:2px 4px 10px}
+.scene{min-height:65vh}
+.full .scene{height:74vh}
+#cube{width:100%;padding:0;display:flex;flex-direction:column;flex:1}
+#cube .row{gap:5px}
+#cubeStatus{font-size:11px}
+#orbit{height:0;min-height:38vh;flex:1}
+#cube nav,#drawingTools{gap:6px;margin-top:6px}
+#cube nav{display:flex;font-size:12px}
+#cube input[type=range]{width:80px}
+#cube select{max-width:140px}
+#cube small,details,footer,footer button,#look,#cube button,#drawingTools button{font-size:12px}
+footer button,#cube button,#drawingTools button{padding:7px 10px}
+.bar,#look{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
+footer{gap:6px}
+details{color:#c6bada;margin-top:9px}
+summary{cursor:pointer;width:fit-content}
+#message:empty{display:none}
+@media(pointer:fine){#movement{display:none}}
+@media(max-width:760px){
+ section{grid-template-columns:1fr}
+ .scene{min-height:32vh}
+ #orbit{height:38vh;flex:auto}
+ header{gap:5px}
+ #mode{order:5}
+ header button,#playMode{padding:7px;font-size:12px}
+}
+#company{color:#75bbff}
+#rooms hr{border:0;border-top:1px solid #52407b;margin:18px 0}
+#roomKey{text-transform:uppercase;letter-spacing:2px}
+#roomError{color:#ffafbb}
 </style>
 <main>
-<header><h1>MAZE <em>ECHO</em></h1><div>
-<button id="sound" aria-pressed="false">Sound off</button><button id="leader">Leaderboard</button><button id="overview" hidden>Cube view (C)</button><button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">New game</button></div></header>
-<div class="row" style="margin-top:20px"><span id="mode"></span><span id="clock"></span></div>
-<p id="guide"></p>
+<header><h1>MAZE <em>ECHO</em></h1>
+<select id="playMode" aria-label="Game mode"></select>
+<span id="mode"></span><span id="clock"></span>
+<button id="roomButton">Play together</button><button id="fresh">New game</button></header>
+<div id="company" role="status"></div>
 <div id="race" role="status"></div>
-<dialog id="cube" aria-labelledby="cubeTitle">
-<div class="row"><b id="cubeTitle">CUBE VIEW</b><span id="cubeStatus"></span><button id="closeCube">Close</button></div>
-<canvas id="orbit" tabindex="0" aria-label="Maze overview. Drag or use arrow keys to rotate."></canvas>
-<nav>
-<label>Highlight <select id="focusFloor"></select></label>
-<label><input id="isolate" type="checkbox"> Solo floor</label>
-<label>Zoom <input id="zoom" type="range" min="80" max="240" step="10"></label>
-<button id="resetOrbit">Reset view</button>
-</nav>
-<small>Drag to rotate · Scroll to zoom · <span>● You</span> · <b style="color:#ff86ca">Ladders</b> <b id="gemKey" style="color:#ffd05c"> · ◆ Treasure · <i style="color:#ab9dbd">◆ Collected</i></b></small>
+<dialog id="rooms">
+<div class="row">PLAY TOGETHER<button id="backRoom">Close</button></div>
+<p id="roomInfo"></p>
+<form id="roomForm">
+<label>Nickname<input id="nickname" maxlength="20" placeholder="Guest"></label>
+<button type="button" id="createRoom">Create room</button>
+<hr>
+<label>Room key<input id="roomKey" required maxlength="8" minlength="8" autocomplete="off"></label>
+<button id="joinRoom">Join room</button>
+</form>
+<button id="leaveRoom" hidden>Leave room</button><p id="roomError" role="alert"></p>
 </dialog>
 <dialog id="leaders">
 <div class="row">RANKED TIMES <button id="close">Close</button></div>
@@ -112,21 +155,39 @@ header div{display:flex;flex-wrap:wrap;gap:6px}
 <p id="rules"></p>
 <button type="button" id="cancel">Cancel</button> <button id="launch">Start game</button>
 </form></dialog>
-<small id="instructions" hidden>Drag to look around or use L for mouse lock. Face a teal ladder, look up or down and move forward to climb. E / Q also work. Arrows show ladder directions. Some areas require a detour via another floor.</small><section>
-<article><div class="row">YOUR MAP <select id="floor" aria-label="Map floor" hidden></select><span id="count"></span></div>
+<section>
+<article><div hidden id="cube" aria-labelledby="cubeTitle">
+<div class="row"><b id="cubeTitle">CUBE</b><span id="cubeStatus"></span><button id="closeCube">Flat map</button></div>
+<canvas id="orbit" tabindex="0" aria-label="Maze overview. Drag or use arrow keys to rotate."></canvas>
+<nav>
+<label><select id="focusFloor" aria-label="Highlight floor"></select></label>
+<label><input id="isolate" type="checkbox"> Solo floor</label>
+<label>Zoom <input id="zoom" type="range" min="80" max="240" step="10"></label>
+<button id="resetOrbit">Reset view</button>
+</nav>
+<small>Drag to rotate · Scroll to zoom · <span>● You</span> · <b style="color:#ff86ca">Ladders</b> <b id="gemKey" style="color:#ffd05c"> · ◆ Treasure · <i style="color:#ab9dbd">◆ Collected</i></b></small>
+</div>
+<div id="flat"><div class="row">YOUR MAP <select id="floor" aria-label="Map floor" hidden></select><span id="count"></span></div>
 <canvas id="map" width="800" height="800" aria-label="Editable maze grid"></canvas>
-<nav id="drawingTools"><button id="pin" hidden>Mark treasure</button><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
+<nav id="drawingTools"><button id="pin" hidden>Mark treasure</button><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></div></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
 <div class="scene"><canvas id="world" hidden></canvas><canvas id="view"></canvas><span id="height" hidden></span><span id="heading"></span></div>
-<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button><button data-key="q" hidden>Q ↓</button><button data-key="e" hidden>E ↑</button></nav>
+<nav id="movement"><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button><button data-key="q" hidden>Q ↓</button><button data-key="e" hidden>E ↑</button></nav>
+</article>
+<aside id="summary" hidden></aside></section>
+<footer><div class="bar">
+<button id="overview" hidden>Cube view (C)</button><button id="toggle">Hide map</button>
+<button id="trail" aria-pressed="true">Hide trail</button>
+<button id="leader">Leaderboard</button>
+<button id="sound" aria-pressed="false">Sound off</button></div>
 <div id="look">
 <button id="lock" aria-pressed="false">Lock mouse (L)</button>
 <label>Sensitivity <input type="range" id="sensitivity" min="25" max="300" step="5" value="100"></label>
 <output for="sensitivity" id="amount"></output>
-</div></article>
-<aside id="summary" hidden></aside></section>
-<footer><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <i id="trailKey"><kbd>T</kbd> Trail</i> &nbsp; <kbd>M</kbd> Toggle map</small>
-<small id="legend"><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></footer>
+</div></footer>
+<details><summary>Controls &amp; help</summary><p id="guide"></p>
+<small id="instructions" hidden>Drag to look around or use L for mouse lock. Face a teal ladder, look up or down and move forward to climb. E / Q also work. Arrows show ladder directions. Some areas require a detour via another floor.</small><br><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <i id="trailKey"><kbd>T</kbd> Trail</i> &nbsp; <kbd>M</kbd> Toggle map</small>
+<small id="legend"><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></details>
 <div id="message" role="status"></div>
 </main>
 <script>
@@ -156,7 +217,7 @@ const inside=(i,j)=>i>=0&&j>=0&&i<n&&j<n
 let loops=false
 let capture=false,layerWalls=[]
 let mode='Practice',memory=false,hunt=false,pinning=false
-let treasures,found,pins,beacons,audio,lastStep=0
+let treasures,found,pins,audio,lastStep=0
 $('sound').onclick=()=>{
  if(!window.AudioContext)return
  audio??=new AudioContext()
@@ -179,6 +240,7 @@ function tone(hz,duration){
 function collect(tile){
  if(!(hunt||capture)||!treasures.has(tile)||found.has(tile))return
  found.add(tile)
+ if(!cube.hidden)refreshCube()
  tone(1200,.35)
  if(capture){
   updateTargets()
@@ -207,6 +269,88 @@ async function api(path,data){
  if(!response.ok)throw Error('Server unavailable')
  return response.json()
 }
+// Casual rooms share a seed and presence. Ranked submissions remain independent.
+let room=null,peer=null
+function leaveRoom(){
+ if(room)api('room/leave',{key:room.key,token:room.token}).catch(()=>{})
+ room=peer=null
+ $('company').textContent=''
+ $('roomButton').textContent='Play together'
+}
+$('roomButton').onclick=()=>{
+ resetInput()
+ $('roomForm').hidden=!shared||!!room
+ $('leaveRoom').hidden=!room
+ $('createRoom').disabled=ranked||memory||finished
+ $('roomInfo').textContent=!shared?'Open the game through server.py on both devices to use rooms.':
+  room?'Share key '+room.key+' with your partner.':
+  ranked||memory||finished?'Join a room, or start Practice or a treasure mode to host.':
+  'Create a room on this maze or enter a friend’s key. Joining starts their maze. Capture pickups are shared.'
+ $('roomError').textContent=''
+ $('rooms').showModal()
+}
+$('backRoom').onclick=()=>$('rooms').close()
+$('leaveRoom').onclick=()=>{leaveRoom();$('rooms').close();render()}
+async function connectRoom(join){
+ if(join&&!finished&&(distance||marks.size||ranked||memory)&&!confirm('Leave this run and join another maze?'))return
+ const name=$('nickname').value.trim()||'Guest'
+ const key=$('roomKey').value.trim().toUpperCase()
+ $('roomError').textContent=''
+ $('joinRoom').disabled=$('createRoom').disabled=true
+ try{
+  const data=await api(join?'room/join':'room/create',join?{name,key}:
+    {name,mode,loops,size:n,levels,code:run.code})
+  if(data.error){$('roomError').textContent=data.error;return}
+  if(!$('rooms').open){api('room/leave',data).catch(()=>{});return}
+  if(join){
+   if(data.levels>1&&!scene3D){
+    scene3D=createRenderer()
+    if(!scene3D){
+     api('room/leave',data).catch(()=>{})
+     $('roomError').textContent='This room requires WebGL.'
+     return
+    }
+   }
+   mode=data.mode;ranked=false
+   $('kind').value=mode
+   $('dimension').value=data.levels>1?'3':'1'
+   $('size').value=data.size
+   $('shape').selectedIndex=Number(data.loops)
+   $('code').value=data.code
+   start()
+  }
+  room=data
+  $('rooms').close()
+  $('roomButton').textContent='Room '+room.key
+  syncRoom(room)
+ }catch{
+  $('roomError').textContent='Unable to connect. Check the key and server.'
+ }finally{
+  $('joinRoom').disabled=false
+  $('createRoom').disabled=ranked||memory||finished
+ }
+}
+$('createRoom').onclick=()=>connectRoom(false)
+$('roomForm').onsubmit=e=>{e.preventDefault();connectRoom(true)}
+async function syncRoom(session){
+ if(room!==session)return
+ try{
+  const data=await api('room/update',{key:session.key,token:session.token,
+   position:[px,py,pz,angle%(2*Math.PI)],found:capture?[...found]:[]})
+  if(room!==session)return
+  if(data.error){leaveRoom();$('company').textContent=data.error;render();return}
+  const previous=peer
+  peer=data.peer
+  $('company').textContent=peer?'● '+peer.name+' · F'+(Math.floor(peer.position[2])+1):'Waiting for a partner'
+  const before=found.size
+  if(capture&&!finished)for(const tile of data.found)collect(tile)
+  if(!finished&&(before!==found.size||String(previous?.position)!==String(peer?.position)))render()
+ }catch{
+  if(room===session)$('company').textContent='Reconnecting…'
+ }
+ if(room===session)setTimeout(()=>syncRoom(session),finished?2000:120)
+}
+
 async function showTimes(){
  resetInput()
  const rows=$('times')
@@ -298,6 +442,7 @@ async function saveTime(ms,perfect){
  }
 }
 function replay(path){
+ if(!cube.hidden)closeOverview()
  cancelAnimationFrame(ghost)
  const current=run
  const first=performance.now()
@@ -348,7 +493,7 @@ $('floor').onchange=()=>{
 // aimed at the actual rung span as well as a deliberate vertical look.
 function aimLadder(){
  if(!connections(atPlayer())||Math.abs(pitch)<Math.PI/7)return 0
- const dx=.12-px%1,dy=Math.min(.76,Math.max(.24,py%1))-py%1
+ const dx=.055-px%1,dy=Math.min(.76,Math.max(.24,py%1))-py%1
  const toward=dx*Math.sin(angle)-dy*Math.cos(angle)
  if(toward<.66*Math.hypot(dx,dy))return 0
  return Math.sign(pitch)
@@ -357,26 +502,22 @@ function travel(dt,direction){
  if(!climb&&direction){
   const tile=atPlayer()
   if(!shafts.has(direction>0?tile:tile-n*n))return
-  climb={to:level+direction,x:px,y:py,t:0}
+  // Avoid clipping through a different wall on the destination floor.
+  if(!clearAt(px,py,level+direction))return
+  climb={to:level+direction,t:0}
  }
  if(!climb)return
  const step=Math.min(1-climb.t,dt)
  climb.t+=step
- // Approach the opening, traverse it, then step onto the landing.
- const t=climb.t,enter=Math.min(1,t*5),exit=Math.max(0,t*5-4)
- const u=Math.min(1,Math.max(0,(t-.2)/.6))
- const x=Math.floor(climb.x),y=Math.floor(climb.y)
- const lane=.32
- px=climb.x+(x+lane-climb.x)*enter+(.64-lane)*exit
- const targetY=.5
- py=climb.y+(y+targetY-climb.y)*enter+(.5-targetY)*exit
- pz=level+.5+(climb.to-level)*u
+ const t=climb.t
+ pz=level+.5+(climb.to-level)*t
  distance+=step
  if(t>=1){
   level=climb.to
   climb=null
   if(!ranked&&!memory)selectFloor(level)
   if(capture)updateTargets()
+  if(!cube.hidden)refreshCube()
  }
 }
 
@@ -428,7 +569,7 @@ function createRenderer(){
  }
  const uniform=name=>gl.getUniformLocation(program,name)
  const eye=uniform('eye'),right=uniform('right'),up=uniform('up'),forward=uniform('forward'),scale=uniform('scale')
- let ranges,items
+ let ranges,items,avatar
  function build(){
   const vertices=[]
   ranges=[];items=[]
@@ -446,13 +587,12 @@ function createRenderer(){
    for(const id of layers[floor]){
     const [x,y,v,z]=id.split(',').map(Number)
     const a=x+1-v,b=y+v
-    quad([x,y,z],[a,b,z],[a,b,z+1],[x,y,z+1],palette[z%palette.length].map(k=>k*(v?.8:1)))
-    if(beacons.has(id)){
-     const color=beacons.get(id).slice(1).match(/../g).map(k=>parseInt(k,16)/255)
-     for(const shift of [-.002,.002]){
-      const pt=(u,h)=>[x+(1-v)*u+shift*v,y+v*u+shift*(1-v),z+h]
-      quad(pt(.5,.3),pt(.68,.5),pt(.5,.7),pt(.32,.5),color)
-     }
+    const tint=palette[z%palette.length].map(k=>k*(v?.8:1))
+    const dx=v*.035,dy=(1-v)*.035
+    const corners=[[x-dx,y-dy],[a-dx,b-dy],[a+dx,b+dy],[x+dx,y+dy]]
+    for(let i=0;i<4;i++){
+     const p=corners[i],q=corners[(i+1)%4]
+     quad([...p,z],[...q,z],[...q,z+1],[...p,z+1],i%2?[.53,.44,.73]:tint)
     }
    }
    const z=floor
@@ -462,20 +602,19 @@ function createRenderer(){
      slab(x,y,z,1,1,[.13,.12,.23])
      continue
     }
-    // A narrow bridge on the right leaves the lower passage visible.
+    // A flush ladder spans the lower floor and reaches the upper landing.
     const mint=[.24,.96,.84]
-    slab(x+.44,y+.07,z,.49,.86,[.17,.24,.32])
-    for(const offset of [0,.93]){
-     slab(x+offset,y,z,.07,1,mint)
-     slab(x,y+offset,z,1,.07,mint)
+    for(const offset of [0,.97]){
+     slab(x+offset,y,z,.03,1,mint)
+     slab(x,y+offset,z,1,.03,mint)
     }
-    for(let i=0;i<8;i++){
-     const h=z-.49+i/8
-     slab(x+.08,y+.24,h,.07,.52,mint)
-     quad([x+.15,y+.24,h],[x+.15,y+.76,h],[x+.15,y+.76,h+.028],[x+.15,y+.24,h+.028],mint)
+    for(let i=0;i<9;i++){
+     const h=z-1+i/8
+     slab(x+.045,y+.24,h,.012,.52,mint)
+     quad([x+.057,y+.24,h],[x+.057,y+.76,h],[x+.057,y+.76,h+.018],[x+.057,y+.24,h+.018],mint)
     }
-    for(const side of [.22,.76]){
-     quad([x+.1,y+side,z-.5],[x+.14,y+side,z-.5],[x+.14,y+side,z+.5],[x+.1,y+side,z+.5],mint)
+    for(const side of [.23,.75]){
+     quad([x+.055,y+side,z-1],[x+.055,y+side+.02,z-1],[x+.055,y+side+.02,z+.125],[x+.055,y+side,z+.125],mint)
     }
    }
   }
@@ -485,6 +624,17 @@ function createRenderer(){
    const x=tile%n+.5,y=Math.floor(tile/n)%n+.5,z=storey(tile)+.5
    const ring=[[x-.14,y,z],[x,y+.14,z],[x+.14,y,z],[x,y-.14,z]]
    for(let i=0;i<4;i++)quad([x,y,z+.23],ring[i],[x,y,z-.23],ring[(i+1)%4],[1,.62+.09*i,.1])
+  }
+  // Small two-tone player model translated at draw time.
+  avatar=vertices.length/8
+  for(const [r,low,high,color] of [[.13,-.47,.06,[.15,.59,1]],[.105,.08,.29,[.52,.84,1]]]){
+   const corners=[[-r,-r],[r,-r],[r,r],[-r,r]]
+   for(let i=0;i<4;i++){
+    const a=corners[i],b=corners[(i+1)%4]
+    quad([...a,low],[...b,low],[...b,high],[...a,high],color)
+   }
+   slab(-r,-r,high,2*r,2*r,color)
+   slab(-r,-r,low,2*r,2*r,color)
   }
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW)
  }
@@ -508,6 +658,13 @@ function createRenderer(){
    if(!found.has(item.tile)&&Math.abs(storey(item.tile)-center)<=2)
     gl.drawArrays(gl.TRIANGLES,item.first,24)
   }
+  if(peer){
+   const [x,y,z]=peer.position
+   if(Math.hypot(px-x,py-y,pz-z)>.26){
+    gl.uniform3f(eye,px-x,py-y,pz-z)
+    gl.drawArrays(gl.TRIANGLES,avatar,72)
+   }
+  }
  }
  return {build,draw}
 }
@@ -525,7 +682,15 @@ function resetOrbit(){
 }
 function openOverview(){
  if($('overview').hidden||document.querySelector('dialog[open]'))return
- resetInput()
+ if(board.classList.contains('full'))$('toggle').click()
+ stroke=null;hover=null
+ cube.hidden=false
+ $('flat').hidden=true
+ $('overview').textContent='Flat map (C)'
+ refreshCube()
+ resetOrbit()
+}
+function refreshCube(){
  $('focusFloor').replaceChildren(...Array.from({length:levels},(_,z)=>{
   const count=[...treasures].filter(t=>storey(t)===z&&!found.has(t)).length
   return new Option('Floor '+(z+1)+(level===z?' · You':'')+(count?' · ◆ '+count:''),z)
@@ -533,18 +698,24 @@ function openOverview(){
  $('cubeStatus').textContent='You · F'+(level+1)+'   /   '+shafts.size+' ladders'+
   (treasures.size?'   /   '+(treasures.size-found.size)+' treasures left':'')
  $('gemKey').hidden=!treasures.size
- cube.showModal()
- resetOrbit()
+ $('focusFloor').value=String(level)
+ scheduleOverview()
 }
-$('overview').onclick=openOverview
+function closeOverview(){
+ cube.hidden=true
+ $('flat').hidden=false
+ $('overview').textContent='Cube view (C)'
+ grab=null
+ if(walls)drawMap()
+}
+$('overview').onclick=()=>cube.hidden?openOverview():closeOverview()
 $('resetOrbit').onclick=resetOrbit
-$('closeCube').onclick=()=>cube.close()
-cube.onclose=()=>{grab=null;resetInput()}
+$('closeCube').onclick=closeOverview
 function scheduleOverview(){
- if(overviewFrame||!cube.open)return
+ if(overviewFrame||cube.hidden)return
  overviewFrame=requestAnimationFrame(()=>{
   overviewFrame=null
-  if(cube.open)drawOverview()
+  if(!cube.hidden)drawOverview()
  })
 }
 new ResizeObserver(scheduleOverview).observe(orbit)
@@ -684,6 +855,15 @@ function drawOverview(){
    break
   }
  }
+ if(peer){
+  const [x,y,z]=peer.position
+  if(!solo||focus===Math.floor(z)){
+   const [u,v]=project(x,y,z)
+   c.beginPath();c.arc(u,v,8,0,2*Math.PI)
+   c.fillStyle='#75bbff';c.fill();stroke('#101a35',2)
+   label(peer.name,u,v+18,'#75bbff')
+  }
+ }
  if(!solo||focus===level){
   const [x,y]=[playerX,playerY]
   const [tx,ty]=project(px+Math.sin(angle),py-Math.cos(angle),pz)
@@ -696,6 +876,8 @@ function drawOverview(){
 }
 
 function start(){
+ leaveRoom()
+ if(!cube.hidden)closeOverview()
  n=Number($('size').value)
  levels=$('dimension').value==='3'?n:1
  $('floor').replaceChildren(...Array.from({length:levels},(_,z)=>new Option('Floor '+(z+1),z)))
@@ -724,7 +906,8 @@ function start(){
  $('pin').hidden=!hunt
  $('pin').textContent='Mark treasure'
  loops=!ranked&&$('shape').value==='Loops and rooms'
- $('mode').textContent=mode.toUpperCase()+(levels>1?' · 3D':' · 2D')+(loops?' · LOOPS':'')+' · '+n+' × '+n+(levels>1?' × '+levels:'')+' · '+code
+ $('playMode').value=mode
+ $('mode').textContent=(levels>1?'3D':'2D')+(loops?' · LOOPS':'')+' · '+n+' × '+n+(levels>1?' × '+levels:'')+' · '+code
  for(const id of ['heading','visited','legend','trailKey','hint','trail'])$(id).hidden=ranked||memory||(capture&&id==='legend')
  $('toggle').hidden=false
  $('fresh').textContent='New game'
@@ -785,10 +968,8 @@ function start(){
  if(levels>1)random=randomizer(code+'#items')
  layerWalls=Array.from({length:levels},()=>[])
  for(const id of walls)if(interior(id))layerWalls[floorOfEdge(id)].push(id)
- beacons=new Map()
- for(const id of walls){
-  if(random()<.115)beacons.set(id,['#ffae43','#57ffe4','#ff679f'][Math.floor(random()*3)])
- }
+ // Preserve the item sequence for existing puzzle codes.
+ for(const id of walls)if(random()<.115)random()
  treasures=new Set();found=new Set();pins=new Set()
  if(capture){
   // One per floor, with the first behind the divider. Single-floor games have three.
@@ -878,6 +1059,12 @@ function drawMap(){
  }
  for(const id of marks)line(id,'#ff76c8',.105)
  if(hover)line(hover,'#fff9',.075)
+ if(peer&&Math.floor(peer.position[2])===sheet){
+  const [x,y,,heading]=peer.position
+  c.save();c.translate(x,y);c.rotate(heading)
+  c.fillStyle='#75bbff'
+  c.beginPath();c.moveTo(0,-.29);c.lineTo(.22,.21);c.lineTo(-.22,.21);c.fill();c.restore()
+ }
  if(ranked||memory||sheet!==level)return
  c.translate(px,py);c.rotate(angle);c.scale(.65,.65)
  c.fillStyle='#74fce2';c.shadowColor=c.fillStyle;c.shadowBlur=18
@@ -966,6 +1153,7 @@ $('check').onclick=()=>{
 function finish(){
  if(finished)return
  finished=true
+ if(!cube.hidden)closeOverview()
  const ms=Math.max(1,Math.round(performance.now()-started))
  if(capture){
   layout()
@@ -1021,16 +1209,11 @@ $('trail').onclick=()=>{
  drawMap()
 }
 // Check the player's footprint against nearby horizontal and vertical edges.
-function clearAt(x,y){
- // Keep walking beside the shaft. Only travel() can enter its open lane.
- if(levels>1){
-  const tile=tileAt(Math.floor(x),Math.floor(y),level)
-  if(connections(tile)&&x%1<.44&&y%1>.3&&y%1<.7)return false
- }
- const r=.17,left=Math.floor(x-r),right=Math.floor(x+r)
+function clearAt(x,y,z=level){
+ const r=levels>1 ? .185 : .17,left=Math.floor(x-r),right=Math.floor(x+r)
  const top=Math.floor(y-r),bottom=Math.floor(y+r)
- if(left!==right)for(let j=top;j<=bottom;j++)if(walls.has(edge(left,j,1,level)))return false
- if(top!==bottom)for(let i=left;i<=right;i++)if(walls.has(edge(i,top,2,level)))return false
+ if(left!==right)for(let j=top;j<=bottom;j++)if(walls.has(edge(left,j,1,z)))return false
+ if(top!==bottom)for(let i=left;i<=right;i++)if(walls.has(edge(i,top,2,z)))return false
  return true
 }
 const keys=new Set(),buttons=new Map()
@@ -1078,9 +1261,12 @@ document.addEventListener('mousemove',e=>{
  if(locked()&&!drawing&&!finished)rotateBy(e.movementX,e.movementY)
 })
 document.onkeydown=e=>{
+ if(e.defaultPrevented)return
+ if(document.querySelector('dialog[open]'))return
+ if(e.key==='Escape'&&!cube.hidden&&!locked()){closeOverview();return}
  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toLowerCase()==='c'){
   if(!e.repeat){
-   if(cube.open)cube.close()
+   if(!cube.hidden)closeOverview()
    else openOverview()
   }
   return
@@ -1108,15 +1294,16 @@ document.onkeyup=e=>keys.delete(e.key.toLowerCase())
 function resetInput(){
  unlock()
  // End every gesture before hiding its element or changing focus.
- const ids=[...buttons.keys(),drag?.id,stroke?.pointer]
+ const ids=[...buttons.keys(),drag?.id,stroke?.pointer,grab?.id]
  for(const id of ids){
   if(id===undefined)continue
-  for(const target of [map,view,...document.querySelectorAll('[data-key]')]){
+  for(const target of [map,view,orbit,...document.querySelectorAll('[data-key]')]){
    if(target.hasPointerCapture(id))target.releasePointerCapture(id)
   }
  }
  keys.clear()
  buttons.clear()
+ grab=null
  drag=null
  stroke=null
  hover=null
@@ -1240,6 +1427,14 @@ $('fresh').onclick=()=>{
  resetInput()
  rules();$('setup').showModal()
 }
+$('playMode').innerHTML=$('kind').innerHTML
+$('playMode').onchange=()=>{
+ $('kind').value=$('playMode').value
+ $('playMode').value=mode
+ $('dimension').value=levels>1?'3':'1'
+ $('size').value=n
+ $('fresh').click()
+}
 $('cancel').onclick=()=>$('setup').close()
 $('settings').onsubmit=e=>{
  e.preventDefault()
@@ -1255,7 +1450,7 @@ $('settings').onsubmit=e=>{
 }
 // Cast a ray through each screen column, stepping across grid boundaries.
 function render(){
- drawMap()
+ if(cube.hidden)drawMap();else scheduleOverview()
  const x=Math.floor(px),y=Math.floor(py)
  const degrees=(Math.round(angle*180/Math.PI)%360+360)%360
  $('heading').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(degrees/45)%8]+' '+degrees+'°'+' · '+String.fromCharCode(65+x)+(y+1)
@@ -1295,7 +1490,7 @@ function render(){
  floor.addColorStop(0,'#75368e');floor.addColorStop(1,'#100e2b')
  c.fillStyle=floor;c.fillRect(0,mid,w,mid+1)
  const dx=Math.sin(angle),dy=-Math.cos(angle)
- const depth=hunt||capture?new Float32Array(w):null
+ const depth=hunt||capture||peer?new Float32Array(w):null
  for(let i=0;i<w;i++){
   const slope=(i+.5-w/2)/f,rx=dx-dy*slope,ry=dy+dx*slope
   const sx=Math.sign(rx),sy=Math.sign(ry),tx=Math.abs(1/rx),ty=Math.abs(1/ry)
@@ -1317,17 +1512,6 @@ function render(){
      c.fillStyle='hsl('+(254+row*2)+' 49% '+(light-row*1.6+3*Math.sin(row*37+Math.floor(u*2+row%2*.5)*9))+'%)'
      c.fillRect(i,top+size*row/6,1,size*.16)
      c.fillStyle='#cf94ff44';c.fillRect(i,top+size*row/6,1,size*.006)
-    }
-    const color=beacons.get(id)
-    if(color){
-     const reach=.19-Math.abs(u-.5)
-     if(reach>0){
-      c.fillStyle=color
-      c.fillRect(i,mid-size*reach,1,2*size*reach)
-      if(reach>.05){
-       c.fillStyle='#31184d';c.fillRect(i,mid-size*(reach-.05),1,2*size*(reach-.05))
-      }
-     }
     }
     c.fillStyle='#ff88d9';c.fillRect(i,top,1,Math.max(1,size*.012))
     c.fillStyle='#75ebff';c.fillRect(i,top+size*.974,1,Math.max(1,size*.009))
@@ -1355,6 +1539,19 @@ function render(){
    const height=Math.max(0,r-Math.abs(i-center))*1.5
    c.fillStyle=i<center?'#fff4a4':'#ffb928'
    c.fillRect(i,mid+r-height,1,height*2)
+  }
+ }
+ if(peer){
+  const [x,y]=peer.position,a=x-px,b=y-py,z=a*dx+b*dy
+  if(z>.26){
+   const center=w/2+f*(b*dx-a*dy)/z,r=f*.13/z
+   for(let i=Math.max(0,Math.floor(center-r));i<Math.min(w,center+r);i++){
+    if(depth[i]<=z)continue
+    c.fillStyle='#419aff';c.fillRect(i,mid-r*.45,1,r*4)
+    if(Math.abs(i-center)<r*.8){
+     c.fillStyle='#98dbff';c.fillRect(i,mid-r*2.25,1,r*1.6)
+    }
+   }
   }
  }
  const shade=c.createRadialGradient(w/2,mid,h*.15,w/2,mid,Math.hypot(w,h)/2)
