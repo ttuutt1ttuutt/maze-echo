@@ -126,6 +126,19 @@ summary{cursor:pointer;width:fit-content}
 <dialog id="rooms">
 <div class="row">PLAY TOGETHER<button id="backRoom">Close</button></div>
 <p id="roomInfo"></p>
+<section id="direct" hidden>
+<p id="directStatus" role="status"></p>
+<label>Nickname<input id="directName" maxlength="20" placeholder="Guest"></label>
+<button id="hostDirect">Create invite</button><button id="acceptDirect">Accept invite</button>
+<div id="exchange" hidden>
+<input id="outgoing" aria-label="Message to share" readonly>
+<button id="copyDirect">Copy</button>
+<form id="replyForm">
+<label>Friend’s reply<input id="incoming" required maxlength="32000" autocomplete="off"></label>
+<button>Connect</button>
+</form></div>
+<p><small>Only connect with trusted friends. WebRTC may reveal your IP to your partner and uses Google STUN. Some networks block direct play.</small></p>
+</section>
 <form id="roomForm">
 <label>Nickname<input id="nickname" maxlength="20" placeholder="Guest"></label>
 <button type="button" id="createRoom">Create room</button>
@@ -272,17 +285,19 @@ async function api(path,data){
 // Casual rooms share a seed and presence. Ranked submissions remain independent.
 let room=null,peer=null
 function leaveRoom(){
- if(room)api('room/leave',{key:room.key,token:room.token}).catch(()=>{})
+ if(room&&room===direct)disconnectDirect()
+ else if(room&&shared)api('room/leave',{key:room.key,token:room.token}).catch(()=>{})
  room=peer=null
  $('company').textContent=''
  $('roomButton').textContent='Play together'
 }
 $('roomButton').onclick=()=>{
  resetInput()
+ directLobby()
  $('roomForm').hidden=!shared||!!room
  $('leaveRoom').hidden=!room
  $('createRoom').disabled=ranked||memory||finished
- $('roomInfo').textContent=!shared?'Open the game through server.py on both devices to use rooms.':
+ $('roomInfo').textContent=!shared?(room?'Playing directly with a friend.':''):
   room?'Share key '+room.key+' with your partner.':
   ranked||memory||finished?'Join a room, or start Practice or a treasure mode to host.':
   'Create a room on this maze or enter a friend’s key. Joining starts their maze. Capture pickups are shared.'
@@ -291,6 +306,174 @@ $('roomButton').onclick=()=>{
 }
 $('backRoom').onclick=()=>$('rooms').close()
 $('leaveRoom').onclick=()=>{leaveRoom();$('rooms').close();render()}
+function loadPartnerMaze(data){
+ if(data.levels>1&&!scene3D){
+  scene3D=createRenderer()
+  if(!scene3D)return false
+ }
+ mode=data.mode;ranked=false
+ $('kind').value=mode
+ $('dimension').value=data.levels>1?'3':'1'
+ $('size').value=data.size
+ $('shape').selectedIndex=Number(data.loops)
+ $('code').value=data.code
+ start()
+ return true
+}
+function showPartner(data){
+ const previous=peer
+ peer=data.peer
+ $('company').textContent=peer?'● '+peer.name+' · F'+(Math.floor(peer.position[2])+1):'Waiting for a partner'
+ const before=found.size
+ if(capture&&!finished)for(const tile of data.found)collect(tile)
+ if(!finished&&(before!==found.size||String(previous?.position)!==String(peer?.position)))render()
+}
+// Static hosting: exchange WebRTC descriptions through a private message.
+// Only the fragment carries the offer, so it is never sent to the web host.
+let direct=null
+let invite=location.hash.startsWith('#invite=')?location.hash.slice(8):''
+function directLobby(){
+ $('direct').hidden=shared||!!room
+ $('hostDirect').hidden=!!invite||ranked||memory||finished
+ $('acceptDirect').hidden=!invite
+ $('exchange').hidden=true
+ $('directName').disabled=false
+ $('directStatus').textContent=invite?'A friend invited you. Accept to generate your reply.':
+  ranked||memory||finished?'Start Practice or a treasure mode to host. Open a friend’s invitation to join.':
+  'Invite a friend to this maze. Keep this tab open while you exchange messages.'
+}
+function disconnectDirect(){
+ const old=direct
+ direct=null
+ if(!old)return
+ clearInterval(old.timer)
+ clearTimeout(old.timeout)
+ if(old.channel?.readyState==="open")old.channel.send(JSON.stringify({leave:true}))
+ old.pc.close()
+}
+$('rooms').addEventListener('close',()=>{if(!room)disconnectDirect()})
+$('copyDirect').onclick=async()=>{
+ const field=$('outgoing')
+ field.select()
+ try{
+  await navigator.clipboard.writeText(field.value)
+  $('copyDirect').textContent='Copied'
+ }catch{$('copyDirect').textContent='Select and copy manually'}
+}
+function directFailure(link,message){
+ if(link!==direct)return
+ disconnectDirect()
+ if(room){
+  leaveRoom()
+  $('company').textContent=message
+  render()
+ }else{
+  directLobby()
+  $('roomError').textContent=message
+ }
+}
+function readDescription(value,type){
+ if(!value||value.length>32000)throw Error()
+ const sdp=atob(value.trim())
+ if(!sdp.startsWith('v=0')||!sdp.includes('m=application ')||/^m=(audio|video)/m.test(sdp))throw Error()
+ return {type,sdp}
+}
+async function prepareDirect(){
+ $('roomError').textContent=''
+ if(!window.RTCPeerConnection){
+  $('roomError').textContent='This browser does not support WebRTC.'
+  return
+ }
+ const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})
+ const link=direct={pc,guest:!!invite,name:$('directName').value.trim()||'Guest'}
+ $('hostDirect').hidden=$('acceptDirect').hidden=$('directName').disabled=true
+ $('directStatus').textContent='Preparing connection…'
+ try{
+  pc.onconnectionstatechange=()=>{
+   if(pc.connectionState==='failed')directFailure(link,'Connection failed. Try another network or a new invite.')
+  }
+  if(invite){
+   pc.ondatachannel=e=>attachGame(link,e.channel)
+   await pc.setRemoteDescription(readDescription(invite,'offer'))
+  }else attachGame(link,pc.createDataChannel('maze'))
+  await pc.setLocalDescription(invite?await pc.createAnswer():await pc.createOffer())
+  if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+   pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')resolve()}
+   setTimeout(resolve,4000)
+  })
+  if(link!==direct)return
+  if(!pc.localDescription.sdp.includes('a=candidate:'))
+   return directFailure(link,'No WebRTC address available. Try another browser or network.')
+  const code=btoa(pc.localDescription.sdp)
+  $('outgoing').value=invite?code:location.href.split('#')[0]+'#invite='+code
+  $('exchange').hidden=false
+  $('replyForm').hidden=!!invite
+  $('incoming').value=''
+  $('copyDirect').textContent=invite?'Copy reply code':'Copy invite link'
+  $('directStatus').textContent=invite?'Send this reply to the host. Stay here until they connect.':
+   'Send this link privately. Paste your friend’s reply below. Closing cancels the invitation.'
+ }catch{directFailure(link,'Could not prepare connection. Try a fresh invite.')}
+}
+$('hostDirect').onclick=$('acceptDirect').onclick=prepareDirect
+$('replyForm').onsubmit=async e=>{
+ e.preventDefault()
+ const link=direct
+ try{
+  await link.pc.setRemoteDescription(readDescription($('incoming').value,'answer'))
+  $('replyForm').hidden=true
+  $('directStatus').textContent='Connecting…'
+  link.timeout=setTimeout(()=>{
+   if(!room)directFailure(link,'Connection timed out. Try another network or a new invite.')
+  },25000)
+ }catch{$('roomError').textContent='Invalid reply. Paste the entire reply code.'}
+}
+function attachGame(link,channel){
+ if(link!==direct||link.channel||channel.label!=='maze'){channel.close();return}
+ link.channel=channel
+ const fail=()=>directFailure(link,'Partner disconnected. Create a new invite to reconnect.')
+ channel.onclose=channel.onerror=fail
+
+ function enter(){
+  room=link
+  $('rooms').close()
+  $('roomButton').textContent='Connected'
+  function send(){
+   if(channel.readyState==='open'&&!channel.bufferedAmount)
+    channel.send(JSON.stringify({name:link.name,position:[px,py,pz,angle],found:capture?[...found]:[]}))
+  }
+  link.timer=setInterval(send,100)
+  send()
+ }
+ channel.onopen=()=>{
+  if(link!==direct||link.guest)return
+  channel.send(JSON.stringify({mode,loops,size:n,levels,code:run.code}))
+  enter()
+ }
+ channel.onmessage=e=>{
+  if(link!==direct)return
+  try{
+   if(typeof e.data!=='string'||e.data.length>4096)throw Error()
+   const data=JSON.parse(e.data)
+   if(data.leave)return fail()
+   if(!room&&link.guest){
+    if(![5,8,12,16].includes(data.size)||![1,data.size].includes(data.levels)||
+       !['Practice','Treasure Hunt','Capture the Treasure'].includes(data.mode)||
+       typeof data.loops!=='boolean'||typeof data.code!=='string'||!data.code.trim()||data.code.length>24)throw Error()
+    if(!loadPartnerMaze(data))return directFailure(link,'This maze requires WebGL.')
+    invite=""
+    history.replaceState(null,'',location.href.split('#')[0])
+    enter()
+    return
+   }
+   const {name,position,found:items}=data
+   if(room!==link||typeof name!=='string'||name.length>20||!Array.isArray(position)||
+      position.length!==4||!position.every(Number.isFinite)||!Array.isArray(items)||items.length>16)throw Error()
+   const [x,y,z]=position
+   if(x<0||x>=n||y<0||y>=n||z<0||z>=levels)throw Error()
+   showPartner({peer:{name,position},found:items})
+  }catch{fail()}
+ }
+}
 async function connectRoom(join){
  if(join&&!finished&&(distance||marks.size||ranked||memory)&&!confirm('Leave this run and join another maze?'))return
  const name=$('nickname').value.trim()||'Guest'
@@ -302,22 +485,10 @@ async function connectRoom(join){
     {name,mode,loops,size:n,levels,code:run.code})
   if(data.error){$('roomError').textContent=data.error;return}
   if(!$('rooms').open){api('room/leave',data).catch(()=>{});return}
-  if(join){
-   if(data.levels>1&&!scene3D){
-    scene3D=createRenderer()
-    if(!scene3D){
-     api('room/leave',data).catch(()=>{})
-     $('roomError').textContent='This room requires WebGL.'
-     return
-    }
-   }
-   mode=data.mode;ranked=false
-   $('kind').value=mode
-   $('dimension').value=data.levels>1?'3':'1'
-   $('size').value=data.size
-   $('shape').selectedIndex=Number(data.loops)
-   $('code').value=data.code
-   start()
+  if(join&&!loadPartnerMaze(data)){
+   api('room/leave',data).catch(()=>{})
+   $('roomError').textContent='This room requires WebGL.'
+   return
   }
   room=data
   $('rooms').close()
@@ -339,12 +510,7 @@ async function syncRoom(session){
    position:[px,py,pz,angle%(2*Math.PI)],found:capture?[...found]:[]})
   if(room!==session)return
   if(data.error){leaveRoom();$('company').textContent=data.error;render();return}
-  const previous=peer
-  peer=data.peer
-  $('company').textContent=peer?'● '+peer.name+' · F'+(Math.floor(peer.position[2])+1):'Waiting for a partner'
-  const before=found.size
-  if(capture&&!finished)for(const tile of data.found)collect(tile)
-  if(!finished&&(before!==found.size||String(previous?.position)!==String(peer?.position)))render()
+  showPartner(data)
  }catch{
   if(room===session)$('company').textContent='Reconnecting…'
  }
@@ -1561,4 +1727,5 @@ function render(){
 }
 start()
 new ResizeObserver(render).observe(view)
+if(!shared&&(invite||location.hash==='#multiplayer'))$('roomButton').click()
 </script></html>

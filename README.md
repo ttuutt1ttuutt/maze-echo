@@ -14,7 +14,19 @@ Shared and local games use separate storage. The server shares nicknames, tags, 
 
 ## Play together
 
-Open the same Python server address on both devices. GitHub Pages alone cannot host rooms. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Play together → Create room**. Give the eight-character key to one friend. They can choose **Play together**, enter the key and join without configuring the puzzle.
+### GitHub Pages
+
+[Open multiplayer](https://ttuutt1ttuutt.github.io/game-dev3/#multiplayer) or click **Play together** in a Practice or treasure game. The host's current maze is used.
+
+1. The host clicks **Create invite**, copies the link and sends it privately. Keep this dialog open.
+2. The guest opens the link, clicks **Accept invite** and sends the reply code back to the host.
+3. The host pastes the entire reply and clicks **Connect**. Both players stay on the game page.
+
+WebRTC links two browsers directly. Only exchange invites with trusted friends. Google STUN helps discover network addresses, and your partner may see your IP. Some firewalls and NAT configurations prevent connections because there is no relay. Try a different network or use the Python server below. Refreshing or leaving ends the connection. Create a fresh invitation to play again.
+
+### Python server
+
+Open the same Python server address on both devices. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Play together → Create room**. Give the eight-character key to one friend. They can choose **Play together**, enter the key and join without configuring the puzzle.
 
 Your partner appears in blue. Capture the Treasure shares pickups, while each player keeps their own drawings and stopwatch. Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
 
