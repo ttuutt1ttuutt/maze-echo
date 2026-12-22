@@ -78,7 +78,7 @@ def explore(path, data, now):
         if data["mode"] not in ("Practice", "Treasure Hunt", "Capture the Treasure"):
             raise ValueError
         settings = dict(size=size, levels=levels, code=clean(data["code"], 24),
-                        mode=data["mode"], loops=bool(data["loops"]))
+                        mode=data["mode"], loops=False)
         key = secrets.token_hex(4).upper()
         while key in rooms:
             key = secrets.token_hex(4).upper()
@@ -93,8 +93,9 @@ def explore(path, data, now):
         if len(players) >= 2:
             return {"error": "Both places are taken."}
         token = secrets.token_urlsafe()
-        players[token] = dict(name=clean(data["name"], 20), last=now, position=None)
-        return dict(key=key, token=token, **room["settings"])
+        guest = any(not p["guest"] for p in players.values())
+        players[token] = dict(guest=guest, name=clean(data["name"], 20), last=now, position=None)
+        return dict(key=key, token=token, guest=guest, **room["settings"])
     player = players.get(data["token"])
     if not player:
         return {"error": "Session expired. Join again."}
@@ -107,8 +108,8 @@ def explore(path, data, now):
     x, y, z, angle = data["position"]
     if not (0 <= x < size and 0 <= y < size and 0 <= z < levels and -7 < angle < 7):
         raise ValueError
-    player.update(position=[x, y, z, angle], last=now)
-    if room["settings"]["mode"] == "Capture the Treasure":
+    player.update(team=data.get("team"), position=[x, y, z, angle], last=now)
+    if room["settings"]["mode"] in ("Capture the Treasure", "Treasure Hunt"):
         for tile in data["found"]:
             if type(tile) is not int or not 0 <= tile < size*size*levels:
                 raise ValueError

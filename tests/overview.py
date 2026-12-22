@@ -23,7 +23,7 @@ with sync_playwright() as p:
 
     start("Capture the Treasure")
     page.click("#overview")
-    assert "14 ladders" in page.inner_text("#cubeStatus")
+    assert ev("shafts.size>=14 && shafts.size<=28")
     assert "8 treasures left" in page.inner_text("#cubeStatus")
     state = ev("[px,py,pz,angle,pitch,sheet]")
     rect = page.locator("#orbit").bounding_box()

@@ -22,32 +22,20 @@ with sync_playwright() as p:
     assert ev("document.querySelector('#world').getContext('webgl').getError()") == 0
     page.keyboard.press("e")
     assert ev("!climb")
-    # From the first landing, face the ladder. Neither walking flat nor
-    # looking up without moving should climb.
-    ev("py=n-1.5; angle=-Math.PI/2;render()")
-    page.keyboard.down("w")
-    page.wait_for_timeout(200)
-    page.keyboard.up("w")
-    assert ev("!climb && level===0")
-    page.keyboard.down("PageUp")
-    page.wait_for_function("pitch>.55")
-    page.keyboard.up("PageUp")
-    assert ev("!climb")
-    ev("angle=Math.PI/2")
-    page.keyboard.down("w")
-    page.wait_for_timeout(150)
-    page.keyboard.up("w")
-    assert ev("!climb && level===0")
-    ev("angle=-Math.PI/2")
+    # Looking up from the middle of the tile is outside the ladder hitbox.
+    ev("""()=>{
+      const t=[...shafts][0]
+      px=t%n+.5;py=Math.floor(t/n)%n+.5;angle=0;pitch=.43;render()
+    }""")
+    assert ev("!aimLadder()")
     for dest in [1, 0]:
-        if dest == 0:
-            page.keyboard.down("PageDown")
-            page.wait_for_function("pitch<-.55")
-            page.keyboard.up("PageDown")
-        before = ev("[px,py,angle]")
-        page.keyboard.down("w")
+        before = ev("""z=>{
+          const t=[...shafts][0]
+          px=t%n+(eastLadders.has(t)?.79:.21)
+          pitch=z?.43:-.43
+          return [px,py,angle]
+        }""", arg=dest)
         page.wait_for_function("climb!==null")
-        page.keyboard.up("w")
         page.wait_for_function("z=>level===z&&sheet===z", arg=dest)
         assert ev("pz===level+.5 && !climb")
         assert ev("[px,py,angle]") == before
@@ -80,12 +68,22 @@ with sync_playwright() as p:
         page.click("#fresh")
         page.select_option("#dimension", "1" if size == 1 else "3")
         page.select_option("#size", str(max(5, size)))
-        page.select_option("#shape", "Loops and rooms")
         page.select_option("#kind", "Capture the Treasure")
         page.click("#launch")
         assert page.is_hidden("#check")
         assert ev("treasures.size===Math.max(3,levels) && !found.size")
         assert ev("levels") == size
+        assert ev("""()=>{
+          for(let z=0;z<levels-1;z++){
+            const up=[...shafts].filter(t=>storey(t)===z)
+            if(up.length<2||up.length>4)return false
+            for(const t of up){
+              const x=t%n,y=Math.floor(t/n)%n,k=eastLadders.has(t)?1:3
+              if(!walls.has(edge(x,y,k,z))||!walls.has(edge(x,y,k,z+1)))return false
+            }
+          }
+          return true
+        }""")
         # Traverse the actual wall and ladder graph, first flat, then in 3D.
         assert ev("""()=>{
           function reachable(vertical){

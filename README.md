@@ -14,6 +14,10 @@ Shared and local games use separate storage. The server shares nicknames, tags, 
 
 ## Room codes
 
+Player 1 is teal and Player 2 is pink. Shirts, arrows, chat and Treasure Hunt map contributions use these colors. Press **Enter** to open the room log. Type a message and press **Enter** again to send it and close the log. Empty Enter closes it. Join and leave notices remain in the log for the session.
+
+Treasure Hunt uses the host’s stopwatch. Both players see each other’s trails, walls, relic pins and pickups. Undo and erase affect your own contributions. Either player can submit for the team. Capture the Treasure shares pickups and uses individual stopwatches.
+
 ### GitHub Pages
 
 [Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/multiplayer.html) or click **Room codes** in a Practice or treasure game. The host's current maze is used.
@@ -32,7 +36,7 @@ WebRTC links two browsers directly. Only exchange invites with trusted friends. 
 
 Open the same Python server address on both devices. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Room codes → Create room**. Give the eight-character key to one friend. They can choose **Room codes**, enter the key and join without configuring the puzzle.
 
-Your partner appears in blue. Capture the Treasure shares pickups, while each player keeps their own drawings and stopwatch. Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
+Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
 
 ## Controls and other modes
 
@@ -40,7 +44,7 @@ Your partner appears in blue. Capture the Treasure shares pickups, while each pl
 - M switches views. Click or drag to draw walls. Start on a marked edge or right-click to erase.
 - Practice offers a trail (T), compass and optional checks. Memory gives you up to three minutes to study before switching permanently to drawing.
 - In Treasure Hunt, walk through three floating gold diamonds and use **Mark treasure** to pin their cells. Click a pin to remove it.
-- Non-ranked games can use the Loops and rooms layout. Sound is optional.
+- All games use the Classic layout. Sound is optional.
 
 ## Browser tests
 
@@ -51,17 +55,17 @@ Install Playwright and Chromium with `python3 -m pip install playwright` and `py
 Choose **New game → Dimension → 3D · Cube**. Each side of the cube uses the selected difficulty, from 5×5×5 to 16×16×16. All five modes also work on a single 2D floor. Only 3D requires WebGL.
 
 - Some floors have disconnected regions. To reach the other side of Floor 1, climb to Floor 2, cross it and descend a different ladder. Individual floors also contain loops.
-- Walk north one cell from the start. Face the teal ladder on the west side of the cell, look up and move forward. To descend, face the ladder and look down while moving forward. You can also use E and Q or the on-screen buttons.
+- Move against the ladder and look about 21° up or down to climb automatically from any heading. In either treasure mode there are two to four ladders between adjacent floors. Treasure Hunt places relics on the bottom, middle and top floors. You can also use E and Q or the on-screen buttons.
 - Drag or lock the mouse to look around. Arrow keys turn horizontally and Page Up / Page Down tilt the view.
 - Arrows on the floor maps mark ladder directions. Practice and treasure modes follow your floor on arrival. Ranked and Memory leave the drawing floor under your control. One submission covers the entire cube.
 - Shared races require the same size, dimension and code. Existing three-floor leaderboard entries retain their original tags.
 
 ## Capture the Treasure
 
-Choose **Capture the Treasure** to navigate with a complete map. Your location is the teal arrow. Enter each gold diamond's cell to collect it. The stopwatch stops automatically on the last pickup. There are three treasures in 2D and one per floor in a cube. The floor selector marks your location and remaining treasures. The separate **Treasure Hunt** mode still asks you to discover three relics and mark them yourself.
+Choose **Capture the Treasure** to navigate with a complete map. Your location is the arrow in your player color. Enter each gold diamond's cell to collect it. The stopwatch stops automatically on the last pickup. There are three treasures in 2D and one per floor in a cube. The floor selector marks your location and remaining treasures. The separate **Treasure Hunt** mode still asks you to discover three relics and mark them yourself.
 
 ## Cube overview
 
 In a 3D game, choose **Cube view** or press **C**. Drag to orbit, scroll or use the zoom slider, and select a floor to highlight its walls. **Solo floor** switches to a top-down view of that floor. Turn it off to restore the previous angle. **Reset view** centers the full cube and highlights your floor. Close with **C** or **Escape**.
 
-Teal marks your position and heading, pink marks ladders, gold marks remaining treasures, and gray marks collected treasures. The overview reveals the complete maze and treasure locations in Practice and both treasure modes. Ranked and Memory unlock it only after submission. The cube replaces the left map. Keep moving with WASD while you rotate it. The player marker follows your position and heading live.
+The arrow marks your position and heading, pink outlines mark ladders, gold marks remaining treasures, and gray marks collected treasures. The overview reveals the complete maze and treasure locations in Practice and both treasure modes. Ranked and Memory unlock it only after submission. The cube replaces the left map. Keep moving with WASD while you rotate it. The player marker follows your position and heading live.
