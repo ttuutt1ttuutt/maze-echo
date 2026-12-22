@@ -61,6 +61,10 @@ td:last-child{color:#ffaae1}
 header div{display:flex;flex-wrap:wrap;gap:6px}
 #summary button{margin-top:12px}
 #mode{overflow-wrap:anywhere}
+#world{position:absolute;inset:0;height:100%;pointer-events:none}
+#world[hidden],#floor[hidden]{display:none}
+#floor{margin:0;padding:5px;width:auto}
+#height{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);padding:6px;background:#121028df;pointer-events:none;text-align:center;font:bold 13px monospace}
 </style>
 <main>
 <header><h1>MAZE <em>ECHO</em></h1><div>
@@ -78,6 +82,8 @@ header div{display:flex;flex-wrap:wrap;gap:6px}
 <form id="settings">
 <h2>New game</h2>
 <label>Player name<input id="player" maxlength="20" placeholder="Guest" autocomplete="off"></label>
+<label>Dimension<select id="dimension"><option value="1">2D · Single floor</option><option value="3">3D · Three floors</option></select></label>
+<div id="unsupported" role="alert"></div>
 <label>Mode<select id="kind"><option>Ranked</option><option>Practice</option><option>Memory</option><option>Treasure Hunt</option></select></label>
 <label>Difficulty<select id="size"><option value="5">Easy · 5 × 5</option><option value="8" selected>Normal · 8 × 8</option><option value="12">Hard · 12 × 12</option><option value="16">Expert · 16 × 16</option></select></label>
 <label id="shapeLabel" hidden>Layout<select id="shape"><option>Classic</option><option>Loops and rooms</option></select></label>
@@ -86,13 +92,13 @@ header div{display:flex;flex-wrap:wrap;gap:6px}
 <p id="rules"></p>
 <button type="button" id="cancel">Cancel</button> <button id="launch">Start game</button>
 </form></dialog>
-<section>
-<article><div class="row">YOUR MAP <span id="count"></span></div>
+<small id="instructions" hidden>Drag to look around or use L for mouse lock. At teal stairs, ramps or ladders, E goes up and Q goes down. Use the floor selector to draw every level. Arrows mark connections.</small><section>
+<article><div class="row">YOUR MAP <select id="floor" aria-label="Map floor" hidden><option value="0">Floor 1</option><option value="1">Floor 2</option><option value="2">Floor 3</option></select><span id="count"></span></div>
 <canvas id="map" width="800" height="800" aria-label="Editable maze grid"></canvas>
 <nav><button id="pin" hidden>Mark treasure</button><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
-<div class="scene"><canvas id="view"></canvas><span id="heading"></span></div>
-<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav>
+<div class="scene"><canvas id="world" hidden></canvas><canvas id="view"></canvas><span id="height" hidden></span><span id="heading"></span></div>
+<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button><button data-key="q" hidden>Q ↓</button><button data-key="e" hidden>E ↑</button></nav>
 <div id="look">
 <button id="lock" aria-pressed="false">Lock mouse (L)</button>
 <label>Sensitivity <input type="range" id="sensitivity" min="25" max="300" step="5" value="100"></label>
@@ -122,8 +128,9 @@ function randomizer(code){
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]]
 let px,py,angle,showTrail=true,walls,marks,seen,historyStack,hover
 // Each edge is stored once, by its upper or left endpoint.
-function edge(i,j,k){
- return [i+(k===1),j+(k===2),k%2].join()
+function edge(i,j,k,z=sheet){
+ const key=[i+(k===1),j+(k===2),k%2].join()
+ return levels===1?key:key+','+z
 }
 const inside=(i,j)=>i>=0&&j>=0&&i<n&&j<n
 let loops=false
@@ -151,6 +158,7 @@ function tone(hz,duration){
 function collect(tile){
  if(!hunt||!treasures.has(tile)||found.has(tile))return
  found.add(tile)
+ if(levels>1)scene3D.build()
  tone(1200,.35)
  $('race').textContent=found.size+' / 3 relics collected · Mark their cells on your map.'
 }
@@ -188,10 +196,10 @@ async function showTimes(){
   $('empty').textContent=entries.length?'':'Finish a perfect ranked map to set the first time.'
   for(const [index,item] of entries.entries()){
    const row=rows.insertRow()
-   for(const value of [index+1,item.name,stopwatch(item.ms),item.size+'×'+item.size+' · '+item.code]){
+   for(const value of [index+1,item.name,stopwatch(item.ms),item.size+'×'+item.size+(item.levels===3?'×3':'')+' · '+item.code]){
     row.insertCell().textContent=value
    }
-   if(finished&&ranked&&item.size===n&&item.code===run.code){
+   if(finished&&ranked&&item.size===n&&(item.levels||1)===levels&&item.code===run.code){
     const watch=document.createElement('button')
     watch.textContent='Watch route'
     watch.onclick=async()=>{
@@ -212,7 +220,7 @@ $('leader').onclick=showTimes
 $('close').onclick=()=>$('leaders').close()
 function beginRun(code){
  const name=$('player').value.trim()||'Guest'
- const current=run={name,size:n,code}
+ const current=run={name,size:n,code,levels}
  $('race').textContent=''
  if(!ranked)return
  try{localStorage.setItem('maze-player',name)}catch{}
@@ -270,27 +278,218 @@ function replay(path){
  const first=performance.now()
  function step(now){
   if(run!==current||!finished)return
+  const end=Math.min(path.length-1,Math.floor(Math.max(0,now-first)/Math.min(120,15000/path.length)))
+  selectFloor(storey(path[end]))
   drawMap()
   const c=map.getContext('2d')
   c.setLineDash([])
   c.strokeStyle='#f7efff';c.lineWidth=.055
   c.beginPath()
-  const end=Math.min(path.length-1,Math.floor(Math.max(0,now-first)/Math.min(120,15000/path.length)))
-  for(let i=0;i<=end;i++)c.lineTo(path[i]%n+.5,Math.floor(path[i]/n)+.5)
+  for(let i=0;i<=end;i++){
+   if(storey(path[i])!==sheet)continue
+   const x=path[i]%n+.5,y=Math.floor(path[i]/n)%n+.5
+   if(!i||storey(path[i-1])!==sheet)c.moveTo(x,y)
+   else c.lineTo(x,y)
+  }
   c.stroke()
   c.fillStyle='#fff'
-  c.beginPath();c.arc(path[end]%n+.5,Math.floor(path[end]/n)+.5,.15,0,2*Math.PI);c.fill()
+  c.beginPath();c.arc(path[end]%n+.5,Math.floor(path[end]/n)%n+.5,.15,0,2*Math.PI);c.fill()
   if(end<path.length-1)ghost=requestAnimationFrame(step)
  }
  ghost=requestAnimationFrame(step)
 }
 
+// The same cell index is used for the mesh, routes, relics and floor maps.
+let levels=1,level=0,sheet=0,pz=.5,pitch=0,tilt=0,climb=null
+let shafts=new Set(),scene3D
+const storey=tile=>Math.floor(tile/(n*n))
+const tileAt=(x,y,z)=>x+n*y+n*n*z
+const floorOfEdge=id=>Number(id.split(',')[3]||0)
+const atPlayer=()=>tileAt(Math.floor(px),Math.floor(py),level)
+function connections(tile){
+ return (shafts.has(tile)?'↑':'')+(shafts.has(tile-n*n)?'↓':'')
+}
+function selectFloor(z){
+ sheet=z
+ $('floor').value=String(z)
+ stroke=null;hover=null
+}
+$('floor').onchange=()=>{
+ cancelAnimationFrame(ghost)
+ selectFloor(Number($('floor').value))
+ drawMap()
+}
+function connector(base){
+ if(base%n!==Math.floor((n-1)/2))return 'Ladder'
+ return storey(base)===0?'Stairs':'Ramp'
+}
+function travel(dt,direction){
+ if(!climb&&direction){
+  const tile=atPlayer()
+  if(!shafts.has(direction>0?tile:tile-n*n))return
+  const base=direction>0?tile:tile-n*n
+  climb={to:level+direction,x:px,y:py,t:0,ladder:connector(base)==='Ladder'}
+ }
+ if(!climb)return
+ const step=Math.min(1-climb.t,dt)
+ climb.t+=step
+ // Approach the opening, traverse it, then step onto the landing.
+ const t=climb.t,enter=Math.min(1,t*5),exit=Math.max(0,t*5-4)
+ const u=Math.min(1,Math.max(0,(t-.2)/.6))
+ const along=level<climb.to?u:1-u
+ const x=Math.floor(climb.x),y=Math.floor(climb.y)
+ const lane=climb.ladder ? .32 : .24
+ px=climb.x+(x+lane-climb.x)*enter+(.64-lane)*exit
+ const targetY=climb.ladder ? .5 : .85-.7*along
+ py=climb.y+(y+targetY-climb.y)*enter+(.5-targetY)*exit
+ pz=level+.5+(climb.to-level)*u
+ distance+=step
+ if(t>=1){
+  level=climb.to
+  climb=null
+  if(!ranked&&!memory)selectFloor(level)
+ }
+}
+
+// Draw double-sided triangles in world coordinates. A separate canvas keeps the
+// original 2D renderer and all pointer handlers intact when changing dimensions.
+function createRenderer(){
+ const canvas=$('world'),gl=canvas.getContext('webgl',{antialias:true,alpha:false})
+ if(!gl)return null
+ const program=gl.createProgram()
+ function shader(type,source){
+  const sh=gl.createShader(type)
+  gl.shaderSource(sh,source);gl.compileShader(sh)
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+  gl.attachShader(program,sh)
+ }
+ shader(gl.VERTEX_SHADER,`
+  attribute vec3 point,tint;
+  attribute vec2 uv;
+  uniform vec3 eye,right,up,forward;
+  uniform vec2 scale;
+  varying vec3 color;
+  varying vec2 coord;
+  void main(){
+   vec3 delta=point-eye;
+   float z=dot(delta,forward);
+   gl_Position=vec4(dot(delta,right)*scale.x,dot(delta,up)*scale.y,1.001*z-.025,z);
+   color=tint;coord=uv;
+  }`)
+ shader(gl.FRAGMENT_SHADER,`
+  precision mediump float;
+  varying vec3 color;
+  varying vec2 coord;
+  void main(){
+   vec2 border=min(coord,1.-coord);
+   float rim=step(min(border.x,border.y),.014);
+   float light=.32+.84/(1.+.15/gl_FragCoord.w);
+   gl_FragColor=vec4(mix(color,color*1.55,rim)*light,1.);
+  }`)
+ gl.linkProgram(program)
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ gl.useProgram(program)
+ gl.enable(gl.DEPTH_TEST)
+ const buffer=gl.createBuffer()
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+ for(const [name,size,offset] of [['point',3,0],['tint',3,12],['uv',2,24]]){
+  const attr=gl.getAttribLocation(program,name)
+  gl.enableVertexAttribArray(attr)
+  gl.vertexAttribPointer(attr,size,gl.FLOAT,false,32,offset)
+ }
+ const uniform=name=>gl.getUniformLocation(program,name)
+ const eye=uniform('eye'),right=uniform('right'),up=uniform('up'),forward=uniform('forward'),scale=uniform('scale')
+ let count=0
+ function build(){
+  const vertices=[]
+  function quad(a,b,c,d,color){
+   for(const i of [0,1,2,0,2,3])vertices.push(...[a,b,c,d][i],...color,+(i===1||i===2),+(i>=2))
+  }
+  function slab(x,y,z,w,h,color){
+   quad([x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],color)
+  }
+  const palette=[[.29,.19,.52],[.12,.38,.48],[.52,.22,.38]]
+  for(const id of walls){
+   const [x,y,v,z]=id.split(',').map(Number)
+   const a=x+1-v,b=y+v
+   quad([x,y,z],[a,b,z],[a,b,z+1],[x,y,z+1],palette[z].map(k=>k*(v?.8:1)))
+   if(beacons.has(id)){
+    const color=beacons.get(id).slice(1).match(/../g).map(k=>parseInt(k,16)/255)
+    for(const shift of [-.002,.002]){
+     const pt=(u,h)=>[x+(1-v)*u+shift*v,y+v*u+shift*(1-v),z+h]
+     quad(pt(.5,.3),pt(.68,.5),pt(.5,.7),pt(.32,.5),color)
+    }
+   }
+  }
+  for(let z=0;z<=levels;z++)for(let x=0;x<n;x++)for(let y=0;y<n;y++){
+   const below=tileAt(x,y,z-1)
+   if(!shafts.has(below)){
+    slab(x,y,z,1,1,[.13,.12,.23])
+    continue
+   }
+   // A narrow bridge on the right leaves the lower passage visible.
+   const mint=[.24,.96,.84]
+   slab(x+.44,y+.07,z,.49,.86,[.17,.24,.32])
+   for(const offset of [0,.93]){
+    slab(x+offset,y,z,.07,1,mint)
+    slab(x,y+offset,z,1,.07,mint)
+   }
+   const kind=connector(below)
+   if(kind==='Stairs'){
+    for(let i=0;i<8;i++){
+     const h=z-1+i/8,b=y+.85-.7*i/8
+     slab(x+.07,b-.7/8,h+.125,.36,.7/8,mint)
+     quad([x+.07,b,h],[x+.43,b,h],[x+.43,b,h+.125],[x+.07,b,h+.125],[.08,.38,.4])
+    }
+    continue
+   }
+   if(kind==='Ramp'){
+    quad([x+.07,y+.85,z-1],[x+.43,y+.85,z-1],[x+.43,y+.15,z],[x+.07,y+.15,z],mint)
+    continue
+   }
+   for(let i=0;i<8;i++)slab(x+.08,y+.24,z-.49+i/8,.07,.52,mint)
+   for(const side of [.22,.76]){
+    quad([x+.1,y+side,z-.5],[x+.14,y+side,z-.5],[x+.14,y+side,z+.5],[x+.1,y+side,z+.5],mint)
+   }
+  }
+  if(hunt)for(const tile of treasures){
+   if(found.has(tile))continue
+   const x=tile%n+.5,y=Math.floor(tile/n)%n+.5,z=storey(tile)+.5
+   const ring=[[x-.14,y,z],[x,y+.14,z],[x+.14,y,z],[x,y-.14,z]]
+   for(let i=0;i<4;i++)quad([x,y,z+.23],ring[i],[x,y,z-.23],ring[(i+1)%4],[1,.62+.09*i,.1])
+  }
+  count=vertices.length/8
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW)
+ }
+ function draw(w,h){
+  if(!w||!h)return
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  gl.viewport(0,0,w,h)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  const s=Math.sin(angle),c=Math.cos(angle),a=Math.sin(pitch),b=Math.cos(pitch)
+  gl.uniform3f(eye,px,py,pz)
+  gl.uniform3f(right,c,s,0)
+  gl.uniform3f(up,-s*a,c*a,b)
+  gl.uniform3f(forward,s*b,-c*b,a)
+  gl.uniform2f(scale,1.25*h/w,1.25)
+  gl.drawArrays(gl.TRIANGLES,0,count)
+ }
+ return {build,draw}
+}
+
 function start(){
  n=Number($('size').value)
+ levels=Number($('dimension').value)
+ level=0;selectFloor(0);pitch=tilt=0;pz=.5;climb=null
+ shafts.clear()
+ for(const el of document.querySelectorAll('#world,#height,#instructions,#floor,[data-key="q"],[data-key="e"]'))el.hidden=levels===1
+ if(levels>1)for(let z=0;z<levels-1;z++){
+  shafts.add(tileAt(Math.floor((n-1)/2),n-2-z,z))
+  shafts.add(tileAt(z?n-2:1,1,z))
+ }
  const code=$('code').value.trim()||Math.random().toString(36).slice(2,9)
  beginRun(code)
- const random=randomizer(code)
- speedTarget=speedTargets[n]
+ speedTarget=speedTargets[n]*levels
  finished=drawing=false
  distance=hints=0
  stroke=null;redoStack=[]
@@ -303,7 +502,7 @@ function start(){
  $('pin').hidden=!hunt
  $('pin').textContent='Mark treasure'
  loops=!ranked&&$('shape').value==='Loops and rooms'
- $('mode').textContent=mode.toUpperCase()+(loops?' · LOOPS':'')+' · '+n+' × '+n+' · '+code
+ $('mode').textContent=mode.toUpperCase()+(levels>1?' · 3D':' · 2D')+(loops?' · LOOPS':'')+' · '+n+' × '+n+' · '+code
  for(const id of ['heading','visited','legend','trailKey','hint','trail'])$(id).hidden=ranked||memory
  $('toggle').hidden=false
  $('fresh').textContent='New game'
@@ -311,34 +510,41 @@ function start(){
  layout()
 
  walls=new Set()
- for(let i=0;i<n;i++)for(let j=0;j<n;j++)
-  for(let k=0;k<4;k++)walls.add(edge(i,j,k))
  const x=Math.floor((n-1)/2),y=n-1
  px=x+.5;py=y+.5;angle=0
- const stack=[[x,y]], carved=new Set([x+y*n])
- while(stack.length){
-  const [i,j]=stack.at(-1)
-  const options=[0,1,2,3].filter(k=>{
+ let random
+ for(let z=0;z<levels;z++){
+  random=randomizer(z?code+'#'+z:code)
+  sheet=z
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+   for(let k=0;k<4;k++)walls.add(edge(i,j,k))
+  const stack=[[x,y]], carved=new Set([x+y*n])
+  while(stack.length){
+   const [i,j]=stack.at(-1)
+   const options=[0,1,2,3].filter(k=>{
+    const a=i+dirs[k][0],b=j+dirs[k][1]
+    return inside(a,b)&&!carved.has(a+b*n)
+   })
+   if(!options.length){stack.pop();continue}
+   const k=carved.size<=3?0:options[Math.floor(random()*options.length)]
+   walls.delete(edge(i,j,k))
    const a=i+dirs[k][0],b=j+dirs[k][1]
-   return inside(a,b)&&!carved.has(a+b*n)
-  })
-  if(!options.length){stack.pop();continue}
-  const k=carved.size<=3?0:options[Math.floor(random()*options.length)]
-  walls.delete(edge(i,j,k))
-  const a=i+dirs[k][0],b=j+dirs[k][1]
-  stack.push([a,b]);carved.add(a+b*n)
- }
- // Additional passages never disconnect a previously reachable cell.
- if(loops){
-  for(const id of walls)if(interior(id)&&random()<.14)walls.delete(id)
-  for(let room=0;room<Math.ceil(n/5);room++){
-   const a=Math.floor(random()*(n-1)),b=Math.floor(random()*(n-1))
-   for(let offset=0;offset<2;offset++){
-    walls.delete(edge(a+offset,b,2))
-    walls.delete(edge(a,b+offset,1))
+   stack.push([a,b]);carved.add(a+b*n)
+  }
+  // Additional passages never disconnect a previously reachable cell.
+  if(loops){
+   for(const id of walls)if(floorOfEdge(id)===z&&interior(id)&&random()<.14)walls.delete(id)
+   for(let room=0;room<Math.ceil(n/5);room++){
+    const a=Math.floor(random()*(n-1)),b=Math.floor(random()*(n-1))
+    for(let offset=0;offset<2;offset++){
+     walls.delete(edge(a+offset,b,2))
+     walls.delete(edge(a,b+offset,1))
+    }
    }
   }
  }
+ selectFloor(0)
+ if(levels>1)random=randomizer(code+'#items')
  beacons=new Map()
  for(const id of walls){
   if(random()<.115)beacons.set(id,['#ffae43','#57ffe4','#ff679f'][Math.floor(random()*3)])
@@ -346,9 +552,10 @@ function start(){
  treasures=new Set();found=new Set();pins=new Set()
  if(hunt){
   const pool=Array.from({length:n*n},(_,i)=>i).filter(i=>i!==x+y*n)
-  while(treasures.size<3)treasures.add(pool.splice(Math.floor(random()*pool.length),1)[0])
+  while(treasures.size<3)treasures.add(pool.splice(Math.floor(random()*pool.length),1)[0]+(treasures.size%levels)*n*n)
   $('race').textContent='0 / 3 relics · Walk through the gold diamonds, then mark their cells.'
  }
+ if(levels>1)scene3D.build()
  route=[x+y*n]
  seen=new Set(route);marks=new Set();historyStack=[];hover=null
  $('message').textContent=''
@@ -359,11 +566,13 @@ function drawMap(){
  c.shadowBlur=0;c.setTransform(768/n,0,0,768/n,16,16);c.lineCap="butt";c.setLineDash([])
  c.fillStyle='#0f0c21';c.fillRect(-1,-1,n+2,n+2)
  function line(id,color,width){
+  if(floorOfEdge(id)!==sheet)return
   const [a,b,v]=id.split(',').map(Number)
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(a+1-v,b+v);c.stroke()
  }
  if(showTrail&&!ranked&&!memory&&!finished)for(const id of seen){
-  const a=id%n,b=Math.floor(id/n)
+  if(storey(id)!==sheet)continue
+  const a=id%n,b=Math.floor(id/n)%n
   c.fillStyle='#16303e';c.fillRect(a,b,1,1)
   c.fillStyle='#68dece';c.beginPath();c.arc(a+.5,b+.5,.065,0,7);c.fill()
  }
@@ -373,15 +582,22 @@ function drawMap(){
  for(let i=1;i<n;i++)for(let j=1;j<n;j++){
   c.fillStyle='#9486ba';c.fillRect(i-.035,j-.035,.07,.07)
  }
+ if(levels>1){
+  c.textAlign='center';c.font='bold .36px sans-serif';c.fillStyle='#6effea'
+  for(const base of shafts)for(const tile of [base,base+n*n]){
+   if(storey(tile)===sheet)c.fillText(connections(tile),tile%n+.23,Math.floor(tile/n)%n+.4)
+  }
+ }
  if(hunt){
   c.font='bold .55px sans-serif';c.textAlign='center'
   for(const tile of new Set(finished?[...pins,...treasures]:pins)){
+   if(storey(tile)!==sheet)continue
    c.fillStyle=!finished?'#ffcd62':!treasures.has(tile)?'#ff546f':pins.has(tile)?'#74fce2':'#ffcd62'
-   c.fillText('◆',tile%n+.5,Math.floor(tile/n)+.69)
+   c.fillText('◆',tile%n+.5,Math.floor(tile/n)%n+.69)
   }
  }
  c.lineCap='round'
- $('count').textContent=marks.size+' / '+(walls.size-4*n)+' WALLS'
+ $('count').textContent=marks.size+' / '+(walls.size-4*n*levels)+' WALLS'
  $('undo').disabled=!historyStack.length
  $('redo').disabled=!redoStack.length
  if(finished){
@@ -392,7 +608,7 @@ function drawMap(){
  }
  for(const id of marks)line(id,'#ff76c8',.105)
  if(hover)line(hover,'#fff9',.075)
- if(ranked||memory)return
+ if(ranked||memory||sheet!==level)return
  c.translate(px,py);c.rotate(angle);c.scale(.65,.65)
  c.fillStyle='#74fce2';c.shadowColor=c.fillStyle;c.shadowBlur=18
  c.beginPath();c.moveTo(0,-.32);c.lineTo(.25,.25);c.lineTo(0,.14);c.lineTo(-.25,.25);c.fill()
@@ -431,7 +647,7 @@ map.onpointerdown=e=>{
   const a=Math.floor(((e.clientX-r.left)*800/r.width-16)*n/768)
   const b=Math.floor(((e.clientY-r.top)*800/r.height-16)*n/768)
   if(!inside(a,b))return
-  const tile=a+b*n
+  const tile=tileAt(a,b,sheet)
   if(pins.size>=3&&!pins.has(tile))return
   historyStack.push(snapshot());redoStack=[]
   if(pins.has(tile))pins.delete(tile);else pins.add(tile)
@@ -454,15 +670,15 @@ map.onpointermove=e=>{
 }
 map.onlostpointercapture=()=>{stroke=null}
 map.onpointerleave=()=>{hover=null;if(!finished)drawMap()}
-function snapshot(){return {marks:new Set(marks),pins:new Set(pins)}}
+function snapshot(){return {sheet,marks:new Set(marks),pins:new Set(pins)}}
 function restore(from,to){
  if(!from.length||finished)return
- to.push(snapshot());({marks,pins}=from.pop());$('message').textContent='';drawMap()
+ to.push(snapshot());({marks,pins,sheet}=from.pop());selectFloor(sheet);$('message').textContent='';drawMap()
 }
 $('undo').onclick=()=>restore(historyStack,redoStack)
 $('redo').onclick=()=>restore(redoStack,historyStack)
 function result(){
- const total=walls.size-4*n
+ const total=walls.size-4*n*levels
  const wrong=[...marks].filter(id=>!walls.has(id)).length
  const correct=marks.size-wrong
  return {correct,wrong,missing:total-correct,accuracy:correct/(total+wrong)}
@@ -489,11 +705,11 @@ function finish(){
  // Scale bonuses by map accuracy so a blank submission earns zero.
  const base=Math.round(5000*accuracy)
  const speed=Math.round(2000*accuracy*Math.max(0,1-seconds/speedTarget))
- const efficiency=Math.round(2000*accuracy*Math.min(1,(n*n-1)/Math.max(1,distance)))
+ const efficiency=Math.round(2000*accuracy*Math.min(1,(n*n*levels-1)/Math.max(1,distance)))
  const bonus=hints?0:Math.round(1000*accuracy)
  const score=base+speed+efficiency+bonus
  const grade=score>=9500?'S+':score>=9000?'S':score>=8000?'A':score>=6500?'B':score>=5000?'C':'D'
- const key='maze-echo-v1-'+(hunt||memory?mode:ranked)+'-'+n+(loops?'-loops':'')
+ const key='maze-echo-v1-'+(hunt||memory?mode:ranked)+'-'+n+(levels>1?'-3d':'')+(loops?'-loops':'')
  let record=''
  try{
   const best=Math.max(score,Number(localStorage.getItem(key)))
@@ -526,10 +742,15 @@ $('trail').onclick=()=>{
 }
 // Check the player's footprint against nearby horizontal and vertical edges.
 function clearAt(x,y){
+ // Keep walking beside the shaft. Only travel() can enter its open lane.
+ if(levels>1){
+  const tile=tileAt(Math.floor(x),Math.floor(y),level)
+  if(connections(tile)&&x%1<.44&&y%1>.3&&y%1<.7)return false
+ }
  const r=.17,left=Math.floor(x-r),right=Math.floor(x+r)
  const top=Math.floor(y-r),bottom=Math.floor(y+r)
- if(left!==right)for(let j=top;j<=bottom;j++)if(walls.has(edge(left,j,1)))return false
- if(top!==bottom)for(let i=left;i<=right;i++)if(walls.has(edge(i,top,2)))return false
+ if(left!==right)for(let j=top;j<=bottom;j++)if(walls.has(edge(left,j,1,level)))return false
+ if(top!==bottom)for(let i=left;i<=right;i++)if(walls.has(edge(i,top,2,level)))return false
  return true
 }
 const keys=new Set(),buttons=new Map()
@@ -548,8 +769,11 @@ sensitivity.oninput=showSensitivity
 sensitivity.onchange=()=>{
  try{localStorage.setItem(preference,sensitivity.value)}catch{}
 }
-function rotateBy(pixels){
- if(view.clientWidth)turn+=pixels*Math.PI/view.clientWidth*sensitivity.valueAsNumber/100
+function rotateBy(pixels,vertical){
+ if(!view.clientWidth)return
+ const scale=Math.PI/view.clientWidth*sensitivity.valueAsNumber/100
+ turn+=pixels*scale
+ if(levels>1)tilt-=vertical*scale
 }
 const locked=()=>document.pointerLockElement===view
 function unlock(){
@@ -571,7 +795,7 @@ document.addEventListener('pointerlockchange',()=>{
  $('lock').textContent=locked()?'Esc to release':'Lock mouse (L)'
 })
 document.addEventListener('mousemove',e=>{
- if(locked()&&!drawing&&!finished)rotateBy(e.movementX)
+ if(locked()&&!drawing&&!finished)rotateBy(e.movementX,e.movementY)
 })
 document.onkeydown=e=>{
  if(document.querySelector('dialog[open]')||finished)return
@@ -585,9 +809,12 @@ document.onkeydown=e=>{
  if(e.target===sensitivity&&k.startsWith('arrow'))return
  if(k==='m'||k==='t'){
   if(!e.repeat)$(k==='m'?'toggle':'trail').click()
- }else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+ }else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','q','pageup','pagedown'].includes(k)){
   e.preventDefault()
-  if(!drawing&&!e.repeat)keys.add(k)
+  if(!drawing&&!e.repeat){
+   keys.add(k)
+   if(levels>1&&(k==='e'||k==='q'))travel(0,k==='e'?1:-1)
+  }
  }
 }
 document.onkeyup=e=>keys.delete(e.key.toLowerCase())
@@ -606,7 +833,7 @@ function resetInput(){
  drag=null
  stroke=null
  hover=null
- turn=0
+ turn=tilt=0
 }
 window.addEventListener('pointermove',e=>{
  if(e.buttons===0)endPointer(e)
@@ -626,18 +853,20 @@ for(const b of document.querySelectorAll('[data-key]')){
   if(e.button!==0||drawing||finished)return
   b.setPointerCapture(e.pointerId)
   buttons.set(e.pointerId,b.dataset.key)
+  if(b.dataset.key==='e'||b.dataset.key==='q')travel(0,b.dataset.key==='e'?1:-1)
  }
 }
 view.onpointerdown=e=>{
  if(locked()||e.button!==0||drawing||finished)return
  e.preventDefault()
  view.setPointerCapture(e.pointerId)
- drag={id:e.pointerId,x:e.clientX}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY}
 }
 view.onpointermove=e=>{
  if(locked()||drag?.id!==e.pointerId)return
  if(!(e.buttons&1))return endPointer(e)
- rotateBy(e.clientX-drag.x)
+ rotateBy(e.clientX-drag.x,e.clientY-drag.y)
+ drag.y=e.clientY
  drag.x=e.clientX
 }
 function frame(now){
@@ -651,14 +880,18 @@ function frame(now){
   const label=memory&&!drawing?timeLabel(Math.ceil((180000-elapsed)/1000))+' to study':stopwatch(elapsed)
   if($('clock').textContent!==label)$('clock').textContent=label
  }
- if(!finished&&!drawing&&!document.querySelector('dialog[open]')&&(keys.size||buttons.size||turn)){
+ if(!finished&&!drawing&&!document.querySelector('dialog[open]')&&(keys.size||buttons.size||turn||tilt||climb)){
   const active=new Set([...keys,...buttons.values()])
   const held=k=>active.has(k)
   angle+=turn+dt*2.3*(held('arrowright')-held('arrowleft'))
-  turn=0
+  if(levels>1){
+   pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+tilt+dt*1.8*(held('pageup')-held('pagedown'))))
+   travel(dt,held('e')-held('q'))
+  }
+  turn=tilt=0
   const forward=(held('w')||held('arrowup'))-(held('s')||held('arrowdown'))
   const side=held('d')-held('a')
-  const step=dt*2/Math.max(1,Math.hypot(forward,side))
+  const step=climb?0:dt*2/Math.max(1,Math.hypot(forward,side))
   const nx=px+step*(Math.sin(angle)*forward+Math.cos(angle)*side)
   const ny=py+step*(-Math.cos(angle)*forward+Math.sin(angle)*side)
   // Resolve each axis separately to slide along walls.
@@ -666,7 +899,7 @@ function frame(now){
   if(clearAt(nx,py))px=nx
   if(clearAt(px,ny))py=ny
   distance+=Math.hypot(px-ox,py-oy)
-  const tile=Math.floor(px)+n*Math.floor(py)
+  const tile=atPlayer()
   if(distance-lastStep>.55){tone(105,.085);lastStep=distance}
   collect(tile)
   seen.add(tile)
@@ -716,6 +949,11 @@ $('fresh').onclick=()=>{
 $('cancel').onclick=()=>$('setup').close()
 $('settings').onsubmit=e=>{
  e.preventDefault()
+ if($('dimension').value==='3'&&!scene3D){
+  scene3D=createRenderer()
+  if(!scene3D){$('unsupported').textContent='3D requires WebGL. Enable hardware acceleration or choose 2D.';return}
+ }
+ $('unsupported').textContent=''
  if(!finished&&(marks.size||distance||ranked||memory||pins.size)&&!confirm('Discard the current run?'))return
  mode=$('kind').value
  ranked=mode==='Ranked'
@@ -727,11 +965,20 @@ function render(){
  const x=Math.floor(px),y=Math.floor(py)
  const degrees=(Math.round(angle*180/Math.PI)%360+360)%360
  $('heading').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(degrees/45)%8]+' '+degrees+'°'+' · '+String.fromCharCode(65+x)+(y+1)
- $('visited').textContent=seen.size+' / '+n*n+' VISITED'
+ $('visited').textContent=seen.size+' / '+n*n*levels+' VISITED'
  if(drawing||finished)return
  const c=view.getContext('2d'),w=view.clientWidth,h=view.clientHeight
  if(view.width!==w)view.width=w
  if(view.height!==h)view.height=h
+ if(levels>1){
+  const link=connections(atPlayer())
+  const kind=link?connector(link==='↑'?atPlayer():atPlayer()-n*n):''
+  $('height').textContent='Floor '+(level+1)+' / 3'+(kind?' · '+kind:'')+(climb?' · Climbing':(link.includes('↑')?' · E ↑':'')+(link.includes('↓')?' · Q ↓':''))
+  c.clearRect(0,0,w,h)
+  scene3D.draw(w,h)
+  c.fillStyle='white';c.fillRect(w/2-2,h/2-2,4,4)
+  return
+ }
  const mid=h*.5,f=Math.min(w*.48,h*.8)
  const sky=c.createLinearGradient(0,0,0,mid)
  ;['#231454','#7634bb','#fd67a5','#ffb261'].forEach((s,i)=>sky.addColorStop(i/3,s))

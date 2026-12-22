@@ -23,3 +23,12 @@ Shared and local games use separate storage. The server shares nicknames, tags, 
 ## Browser tests
 
 Install Playwright and Chromium with `python3 -m pip install playwright` and `python3 -m playwright install chromium`. Run each script in `tests/` with Python. The shared test starts a temporary server with its own database.
+
+## 3D mazes
+
+In **New game**, choose **3D · Three floors** under **Dimension**. All four modes support both dimensions. 3D uses WebGL and needs no external assets. The default 2D game remains available without WebGL.
+
+- Start on Floor 1. Move forward one cell to the teal stairs and press **E** to ascend. Move north another cell to the ramp and press **E** again. **Q** descends. Alternate ladders connect the floors near the far end of the maze. On touch screens use the E and Q buttons.
+- Drag or lock the mouse to look around, including directly up and down. Arrow keys rotate horizontally and Page Up / Page Down tilt the view. Movement follows your horizontal heading. Vertical travel is restricted to the marked connections.
+- Use the floor selector above the map to review and draw each floor. Arrows show the fixed connections. Practice and Treasure Hunt follow your floor on arrival. Ranked and Memory leave the drawing floor under your control.
+- One submission covers every floor. Treasure Hunt places one relic per floor. In the shared leaderboard a tag such as 8×8×3 identifies a three-floor game. Race with the same code, size and dimension.

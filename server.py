@@ -58,30 +58,38 @@ def action(path, data):
         size = data["size"]
         if type(size) is not int or size not in (5, 8, 12, 16) or len(runs) >= 2000:
             raise ValueError
+        levels = data.get('levels', 1)
+        if type(levels) is not int or levels not in (1, 3):
+            raise ValueError
         token = secrets.token_urlsafe()
         runs[token] = dict(name=clean(data["name"], 20), code=clean(data["code"], 24),
-                           size=size, last=now, start=now, count=0)
+                           size=size, levels=levels, last=now, start=now, count=0)
         return {"token": token}
     token = data["token"]
     run = runs[token]
     size = run["size"]
+    levels = run["levels"]
     if path == "/api/progress":
-        run.update(last=now, count=max(0, min(int(data["count"]), (size-1)**2)))
+        run.update(last=now, count=max(0, min(int(data["count"]), levels*(size-1)**2)))
         return [dict(name=r["name"], count=r["count"]) for r in runs.values()
-                if r is not run and now-r["last"] < 10 and
+                if r is not run and r["levels"] == levels and now-r["last"] < 10 and
                 (r["size"], r["code"]) == (size, run["code"])]
     if path != "/api/finish":
         raise ValueError
     del runs[token]
     ms = max(1, round((now-run["start"])*1000))
-    if set(data["marks"]) != solution(size, run["code"]):
+    expected = solution(size, run["code"])
+    if levels == 3:
+        expected = {f"{edge},{z}" for z in range(levels)
+                    for edge in solution(size, run["code"] + (f"#{z}" if z else ""))}
+    if set(data["marks"]) != expected:
         return {"qualified": False}
     route = data.get("route", [])
-    if not isinstance(route, list) or any(type(i) is not int or not 0 <= i < size*size for i in route):
+    if not isinstance(route, list) or any(type(i) is not int or not 0 <= i < size*size*levels for i in route):
         raise ValueError
     with db:
-        db.execute("INSERT INTO times(name,ms,size,code,route) VALUES(?,?,?,?,?)",
-                   (run["name"], ms, size, run["code"], json.dumps(route)))
+        db.execute("INSERT INTO times(name,ms,size,code,route,levels) VALUES(?,?,?,?,?,?)",
+                   (run["name"], ms, size, run["code"], json.dumps(route), levels))
     return {"qualified": True, "ms": ms}
 
 
@@ -102,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/times":
             with lock:
                 rows = [dict(row) for row in db.execute(
-                    "SELECT rowid AS id,name,ms,size,code FROM times ORDER BY ms,rowid")]
+                    "SELECT rowid AS id,name,ms,size,code,levels FROM times ORDER BY ms,rowid")]
             self.send(rows)
         elif self.path.startswith("/api/route/") and self.path[11:].isdigit():
             with lock:
@@ -114,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 < length <= 16384 or self.headers.get_content_type() != "application/json":
+            if not 0 < length <= 32768 or self.headers.get_content_type() != "application/json":
                 raise ValueError
             data = json.loads(self.rfile.read(length))
             with lock:
@@ -128,4 +136,6 @@ if __name__ == "__main__":
     db = sqlite3.connect(DB, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.execute("CREATE TABLE IF NOT EXISTS times(name TEXT, ms INTEGER, size INTEGER, code TEXT, route TEXT)")
+    if "levels" not in {row["name"] for row in db.execute("PRAGMA table_info(times)")}:
+        db.execute("ALTER TABLE times ADD COLUMN levels INTEGER NOT NULL DEFAULT 1")
     ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8000"))), Handler).serve_forever()

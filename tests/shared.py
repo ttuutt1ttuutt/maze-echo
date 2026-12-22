@@ -57,6 +57,17 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         token = request.post(url+"/api/start", data=dict(name="Test", size=5, code="test")).json()["token"]
         assert not request.post(url+"/api/finish", data=dict(token=token, marks=[])).json()["qualified"]
         assert len(request.get(url+"/api/times").json()) == 3
+        a.click("#fresh")
+        a.select_option("#dimension", "3")
+        a.select_option("#size", "16")
+        a.click("#launch")
+        a.keyboard.press("m")
+        a.evaluate("marks=new Set([...walls].filter(interior))")
+        a.click("#check")
+        a.wait_for_function("document.querySelector('#race').textContent.includes('Official')")
+        a.click("#scores")
+        a.wait_for_selector("#times tr:nth-child(4)")
+        assert "16×16×3 · mini" in a.inner_text("#times")
         print("Shared leaderboard passed")
     finally:
         server.terminate()
