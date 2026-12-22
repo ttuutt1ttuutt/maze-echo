@@ -37,3 +37,9 @@ Choose **New game → Dimension → 3D · Cube**. Each side of the cube uses the
 ## Capture the Treasure
 
 Choose **Capture the Treasure** to navigate with a complete map. Your location is the teal arrow. Enter each gold diamond's cell to collect it. The stopwatch stops automatically on the last pickup. There are three treasures in 2D and one per floor in a cube. The floor selector marks your location and remaining treasures. The separate **Treasure Hunt** mode still asks you to discover three relics and mark them yourself.
+
+## Cube overview
+
+In a 3D game, choose **Cube view** or press **C**. Drag to orbit, scroll or use the zoom slider, and select a floor to highlight its walls. **Solo floor** switches to a top-down view of that floor. Turn it off to restore the previous angle. **Reset view** centers the full cube and highlights your floor. Close with **C** or **Escape**.
+
+Teal marks your position and heading, pink marks ladders, gold marks remaining treasures, and gray marks collected treasures. The overview reveals the complete maze and treasure locations in Practice and both treasure modes. Ranked and Memory unlock it only after submission. Movement stops while inspecting the cube and the stopwatch continues.
