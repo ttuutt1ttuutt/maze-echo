@@ -6,8 +6,10 @@ Serve this folder over HTTP or HTTPS and open `index.html` to select a game. For
 
 Open `hospital.html` on a desktop browser with WebGL. Choose a five or eight floor hospital, then **Play solo** or **Create room**. For co-op, give the room code to one guest. They select **Join** and the host selects **Enter ward**. Use HTTPS or localhost for room encryption. The host runs the simulation, so keep the host tab active. Leaving ends the session. Rooms use the public EMQX test relay and require internet access.
 
-- Walk with WASD. Click for mouse lock or use the arrows. Look 60° up or down against a ladder. Press E to interact, 1–4 or the wheel to equip, and right-click to use the selected item.
-- H opens field notes. B toggles sound. M opens the floor plan once collected. The radar shows red patients and gold objects. Neither overlay pauses combat.
+- Set your name and shirt color in the lobby. Enter opens co-op chat and sends a message or closes the log. Escape cancels. Guest movement runs locally and replays pending steps after host updates.
+- Walk with WASD. Press L to toggle mouse lock, drag to look around or use the arrow keys. Look 60° up or down against a ladder. Press E to interact, 1–4 or the wheel to equip, and right-click to use the selected item.
+- H opens field notes. B toggles sound. The shared floor plan appears in the upper right after pickup. M toggles it. Use + and − or the slider to resize it. The radar shows red patients and gold objects. Neither overlay pauses combat.
+- Patients chase at 40% of walking speed. Each pair of floors has one patient, including the enhanced patient. The fifth floor in a five-floor game has its own patient.
 - Find the revolver above the first floor. Save at least six shots for the glowing patient. Bring its eye, three books and the blood crystal to the Witch. Unlock the ground-floor exit behind the starting position. Health and equipment are personal. The map, radar, relics and escape are shared.
 - `maze.js` provides the original seeded walls, ladder placements and collision tests to both games. `ward/config.js` holds the tuning constants. The renderer uses locally bundled Three.js r160 and generated materials. Its license is in `vendor/three-LICENSE.txt`.
 - Run `node tests/ward.mjs` for generation, progression and combat checks and `python3 tests/hospital.py` for browser coverage. Add `--relay` to the browser test to check two-player startup with a local MQTT WebSocket listener on port 18764.

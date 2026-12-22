@@ -2,7 +2,8 @@ import {floor,dist} from './game.js'
 import {equipment,relics,rules as R} from './config.js'
 const $=id=>document.getElementById(id)
 const clock=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
-export function hud(game){
+export function hud(game,index,duo){
+ let unlocked=false
  const {maze,n,state:s}=game
  const bars=equipment.map(()=>{const el=document.createElement('span');$('bar').append(el);return el})
  function map(p,z){
@@ -20,8 +21,12 @@ export function hud(game){
    c.fillText(maze.shafts.has(t)?'↑':maze.shafts.has(t-n*n)?'↓':'',(x+.5)*u,(y+.65)*u)
   }
   if(!z)c.fillText('EXIT',maze.px*u,451)
-  c.translate(p.x*u,p.y*u);c.rotate(p.a);c.fillStyle='#ab201a';c.beginPath()
-  c.moveTo(0,-12);c.lineTo(-8,8);c.lineTo(8,8);c.fill()
+  for(const q of [duo&&s.players[1-index],p]){
+   if(!q||!q.hp||floor(q)!==z)continue
+   c.save();c.translate(q.x*u,q.y*u);c.rotate(q.a)
+   c.fillStyle=q.color;c.strokeStyle='#121716';c.lineWidth=5;c.beginPath()
+   c.moveTo(0,-19);c.lineTo(-13,13);c.lineTo(0,8);c.lineTo(13,13);c.closePath();c.stroke();c.fill();c.restore()
+  }
   const hints=relics.map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
   const witch=s.items.find(o=>o.kind==='Witch'),boss=s.enemies.find(e=>e.boss)
   if(boss.hp>0)hints.push('Vance? F'+(floor(boss)+1))
@@ -54,7 +59,13 @@ export function hud(game){
   const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?'Pipe'+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}
-  if(!$('paper').hidden)map(p,z)
+  if(s.map&&!unlocked){unlocked=true;$('paper').hidden=false}
+  if(s.map&&(!$('paper').hidden||!$('guide').hidden))map(p,z)
+  if(duo){
+   const q=s.players[1-index]
+   $('partner').style.color=q.color
+   $('partner').textContent=q.name+' · '+(q.hp?'F'+(floor(q)+1):'Down')
+  }
   if(s.end){
    document.exitPointerLock?.()
    $('end').hidden=false;$('outcome').textContent=s.end

@@ -1,10 +1,35 @@
 // Run from the repository root with node tests/ward.mjs.
+import {motion} from '../ward/motion.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInThisContext} from 'node:vm'
 import {createWard,floor,dist} from '../ward/game.js'
 import {rules,relics} from '../ward/config.js'
 runInThisContext(readFileSync('maze.js','utf8'))
+// Delay a host snapshot, then deliver duplicate inputs and an old snapshot.
+{
+ const host=createWard('sync',5),guest=createWard('sync',5)
+ const server=motion(host),client=motion(guest)
+ const pos=()=>guest.state.players[1]
+ const origin={...pos()}
+ const input={a:0,pitch:0,f:1,r:0,pick:0,use:0,slot:3}
+ for(let i=0;i<10;i++)client.predict(input,1/60)
+ server.apply(client.steps())
+ const snapshot=structuredClone(host.state)
+ for(let i=0;i<14;i++)client.predict(input,1/60)
+ const y=pos().y
+ assert.ok(Math.abs(origin.y-y-rules.speed*.4)<1e-8)
+ client.reconcile(snapshot,server.ack())
+ assert.equal(pos().y,y)
+ server.apply(client.steps())
+ server.apply(client.steps())
+ assert.equal(server.ack(),24)
+ assert.equal(host.state.players[1].y,y)
+ client.reconcile(structuredClone(host.state),server.ack())
+ client.reconcile(snapshot,10)
+ assert.equal(pos().y,y)
+ assert.equal(client.steps().length,0)
+}
 for(const n of [5,8])for(let i=0;i<80;i++){
  const g=createWard('tape'+i,n),s=g.state
  const visited=new Set([g.tile(s.players[0])])
@@ -17,9 +42,8 @@ for(const n of [5,8])for(let i=0;i<80;i++){
  for(const k of [...relics.slice(0,4),'Witch','Hospital map','Radar','Main exit'])
   assert.equal(s.items.filter(o=>o.kind===k).length,1)
  assert.equal(s.enemies.filter(e=>e.boss).length,1)
- for(let z=0;z<n;z++){
-  const count=s.enemies.filter(e=>!e.boss&&floor(e)===z).length
-  assert(count>=2&&count<=6)
+ for(let z=0;z<n;z+=2){
+  assert.equal(s.enemies.filter(e=>floor(e)>=z&&floor(e)<z+2).length,1)
  }
  const occupied=new Set(s.items.filter(o=>o.kind!=='Main exit').map(g.tile))
  for(const t of occupied){
@@ -67,7 +91,10 @@ const advance=steps=>{for(let j=0;j<steps;j++)arena.tick(.05,[control])}
 advance(34)
 assert(mob.awake&&dist(mob,h)===1)
 advance(7)
-assert(dist(mob,h)<1)
+const startRange=dist(mob,h)
+advance(1)
+assert(Math.abs(startRange-dist(mob,h)-.05*rules.speed*.4)<1e-8)
+advance(6)
 h.pipe=true;control.slot=1;control.use++
 advance(1)
 const before=dist(mob,h),swung=h.swing
@@ -75,7 +102,7 @@ assert.equal(mob.stun,a.time+3.5)
 assert.equal(swung,a.time+6)
 control.use++;advance(60)
 assert.equal(dist(mob,h),before);assert.equal(h.swing,swung)
-advance(23)
+advance(29)
 assert(h.hp>=70&&h.hp<=75)
 const wounded=h.hp
 advance(10)

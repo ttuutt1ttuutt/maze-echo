@@ -66,14 +66,25 @@ summary{cursor:pointer}
 #bar span{border:1px solid #83938b;padding:6px;background:#05100ec9}
 #bar .equipped{border-color:white;color:white;box-shadow:inset 0 -3px #dcdac3}
 meter{width:11vw;accent-color:#a3e0ba}
-#aim,#prompt,#message,#guide,#paper,#end{left:50%;transform:translate(-50%,-50%);top:50%;text-align:center}
+#aim,#prompt,#message,#guide,#end{left:50%;transform:translate(-50%,-50%);top:50%;text-align:center}
 #prompt,#message{top:61%;background:#050907c9;font-size:16px;padding:6px 12px}
 #prompt:empty,#message:empty{display:none}
 #message{top:76%;color:#ffdf98}
 #radar{top:14%;width:min(15vw,124px)}
-#game #guide,#game #end,#paper{background:#0c1211f5;border:1px solid #93b6a7;padding:25px;width:min(92vw,480px);font-size:15px;max-height:88vh;overflow:auto;pointer-events:auto}
+#game #guide,#game #end{background:#0c1211f5;border:1px solid #93b6a7;padding:25px;width:min(92vw,480px);font-size:15px;max-height:88vh;overflow:auto;pointer-events:auto}
 #game a{color:#b9ffe0;text-decoration:underline}
-#paper{background:#d5c9a6;color:#3d281a;text-shadow:none;transform:translate(-50%,-50%) rotate(-2deg);font:italic bold 19px cursive}
-#plan{width:min(50vh,100%)}
+#game #paper{right:3%;top:14%;background:#d5c9a6ea;color:#3d281a;width:min(var(--size,185px),40vw,54vh);border-radius:4px;box-shadow:0 3px 20px #0009;pointer-events:auto}
+#plan{width:100%;display:block}
+#zoom{height:12px;margin:0;padding:0;accent-color:#365445;cursor:ew-resize}
+#game #radar{left:3%;top:18%}
+#game #partner{left:3%;top:12%;font-size:14px}
+#game #chat,#notices{left:50%;transform:translateX(-50%);bottom:13%;width:min(440px,90vw);font:600 15px/1.4 system-ui;text-shadow:0 1px 2px black;overflow-wrap:anywhere}
+#game #chat{pointer-events:auto;background:#070f10ed;border:1px solid #729087;border-radius:8px;padding:10px;z-index:4}
+#say{margin:6px 0 0}
+#log{overflow:auto;max-height:30vh}
+#notices div,#log div{padding:6px 10px;border-left:3px solid;margin:4px;background:#06100eef;border-radius:4px}
+#notices div{animation:float 5s both}
+@keyframes float{0%{opacity:0;transform:translateY(8px)}6%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-18px)}}
+@media(prefers-reduced-motion:reduce){#notices div{animation:none}}
 @media(max-width:800px){#bar{font-size:11px;bottom:1%}#vitals{bottom:10%}#prompt,#message{width:85%}}
 @media(prefers-reduced-motion:reduce){#tape:before,#record i{animation:none}}

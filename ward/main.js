@@ -2,13 +2,34 @@ import {createWard,dist} from './game.js'
 import {renderer} from './scene.js'
 import {hud} from './hud.js'
 import {connect,newCode} from './room.js'
+import {motion} from './motion.js'
+import {chat} from './chat.js'
 import {audio} from './sound.js'
 const $=id=>document.getElementById(id),canvas=$('world')
 let code='',n,host=true,duo=false,room,game,sound,render,display
-let active=false,status='',until=0,lastInput=0,muted=false
+let active=false,status='',until=0,muted=false
 const empty=()=>({f:0,r:0,a:0,pitch:0,slot:3,use:0,pick:0})
 const local=empty(),keys=new Set()
-let remote=empty()
+let network,log,profile,partner
+function identity(){
+ const name=$('nickname').value.trim()||(host?'Player 1':'Player 2')
+ profile={name,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
+ try{
+  localStorage.setItem('ward-name',$('nickname').value)
+  localStorage.setItem('ward-shirt',$('shirt').value)
+ }catch{}
+}
+try{
+ $('nickname').value ||= localStorage.getItem('ward-name')||''
+ $('shirt').value ||= localStorage.getItem('ward-shirt')||''
+ $('zoom').value=localStorage.getItem('ward-zoom')||185
+}catch{}
+function resize(){
+ $('paper').style.setProperty('--size',$('zoom').value+'px')
+ try{localStorage.setItem('ward-zoom',$('zoom').value)}catch{}
+}
+$('zoom').oninput=resize
+resize()
 function notify(text,ms=3000){
  $('status').textContent=text;status=text;until=performance.now()+ms
 }
@@ -20,63 +41,72 @@ function start(){
  try{
   game=createWard(code,n)
   render=renderer(canvas,game,code)
-  display=hud(game)
+  display=hud(game,host?0:1,duo)
+  Object.assign(game.state.players[host?0:1],profile)
+  if(duo){
+   network=motion(game)
+   log=chat(profile)
+   Object.assign(game.state.players[host?1:0],partner)
+   log.line(profile.name+' joined the ward')
+   log.line(partner.name+' joined the ward')
+  }
  }catch(e){
   console.error(e);notify('Unable to load the ward. Enable WebGL and reload.');return
  }
  active=true
  last=0
  $('lobby').hidden=true;$('game').hidden=false
- status='Click to lock mouse · H for field notes';until=performance.now()+4500
+ status='L mouse lock · H field notes';until=performance.now()+4500
  requestAnimationFrame(frame)
 }
-function validInput(i){
- return i&&[i.a,i.pitch,i.f,i.r].every(Number.isFinite)&&Math.abs(i.pitch)<=Math.PI/2&&
- [0,1,2,3].includes(i.slot)&&Number.isSafeInteger(i.pick)&&Number.isSafeInteger(i.use)
-}
 function packet(d){
+ if(!d)return
+ if(d.profile&&typeof d.profile.name==='string'&&/^#[0-9a-f]{6}$/i.test(d.profile.color)){
+  partner={name:d.profile.name.slice(0,20),color:d.profile.color}
+ }
+ if(log&&partner)log.receive(partner,d.messages)
  if(d.type==='gone'){
-  if(active){game.state.end='Connection lost';display(game.state.players[host?0:1],local.slot,'')}
+  if(active){log.line(partner.name+' left the ward');game.state.end='Connection lost';display(game.state.players[host?0:1],local.slot,'')}
   $('enter').disabled=true;return
  }
  if(host){
-  if(d.type==='join'){
+  if(d.type==='join'&&partner){
    $('enter').disabled=false
-   notify('Partner ready · Start when ready')
-   room.send({type:'ready',n})
+   notify(partner.name+' joined · Start when ready')
+   room.send({type:'ready',n,profile})
   }
-  if(d.type==='input'&&validInput(d.input)){remote=d.input;lastInput=performance.now()}
+  if(d.type==='input'&&active)network.apply(d.steps)
  }else{
-  if(d.type==='ready')notify('Connected · Waiting for host')
-  if(d.type==='state'&&[5,8].includes(d.n)){
+  if(d.type==='ready'&&partner)notify('Connected · Waiting for '+partner.name)
+  if(d.type==='state'&&partner&&[5,8].includes(d.n)){
    if(!active){n=d.n;start()}
    if(!active||n!==d.n)return
    const s=d.state
    if(!s||!Array.isArray(s.players)||s.players.length!==2||!Array.isArray(s.enemies)||!Array.isArray(s.items))return
-   Object.assign(game.state,s)
+   network.reconcile(s,d.ack)
   }
  }
 }
 async function lobby(create){
- host=create;duo=true
+ host=create;identity()
  code=host?newCode():$('code').value.trim().toUpperCase()
  if(!/^[A-HJ-NP-Z2-9]{10}$/.test(code))return notify('Enter the ten characters from the host.')
- n=Number($('size').value)
+ duo=true;n=Number($('size').value)
  enableSound()
  $('setup').hidden=true;$('waiting').hidden=false
  $('roomID').textContent=code;$('enter').hidden=$('copy').hidden=!host
  notify('Connecting to the relay…')
  try{
-  room=await connect(code,host,packet,notify)
+  room=await connect(code,host,packet,notify,profile)
   setInterval(()=>{
    if(!room.connected()||!active)return
-   if(host)room.send({type:'state',n,state:game.state})
-   else room.send({type:'input',input:local})
-  },100)
+   if(host)room.send({type:'state',n,state:game.state,ack:network.ack(),profile,messages:log.out()})
+   else room.send({type:'input',steps:network.steps(),messages:log.out()})
+  },host?85:50)
  }catch{notify('Relay unavailable. Reload to try solo play.')}
 }
 $('code').value=location.hash.slice(1,11)
-$('solo').onclick=()=>{enableSound();code=newCode();n=Number($('size').value);start()}
+$('solo').onclick=()=>{host=true;duo=false;identity();enableSound();code=newCode();n=Number($('size').value);start()}
 $('host').onclick=()=>lobby(true)
 $('enter').onclick=start
 $('joinForm').onsubmit=e=>{e.preventDefault();lobby(false)}
@@ -85,7 +115,7 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(url);notify('Room link copied')}
  catch{notify('Share the code above with your partner')}
 }
-const inspect=()=>!$('paper').hidden||!$('guide').hidden
+const inspect=()=>!$('chat').hidden||!$('guide').hidden
 function stop(){keys.clear();local.f=local.r=0;drag=null}
 let drag=null
 window.addEventListener('blur',stop)
@@ -94,13 +124,29 @@ document.addEventListener('pointerlockchange',stop)
 document.onkeydown=e=>{
  if(!active||game.state.end||e.ctrlKey||e.metaKey||e.altKey)return
  const k=e.key.toLowerCase()
+ if(log&&k==='enter'&&!e.isComposing&&$('guide').hidden){
+  e.preventDefault()
+  if(!e.repeat){stop();log.toggle(true)}
+  return
+ }
+ if(!$('chat').hidden){
+  if(k==='escape')log.toggle(false)
+  return
+ }
  if(k.startsWith('arrow'))e.preventDefault()
  if(e.repeat)return
- if(k==='h'||k==='m'||k==='escape'){
-  if(k==='m'&&!game.state.map)return notify('Find the map on floor 1')
-  const panel=k==='h'?$('guide'):$('paper'),open=panel.hidden
-  $('paper').hidden=$('guide').hidden=true
-  if(k!=='escape'&&open){panel.hidden=false;document.exitPointerLock?.()}
+ if(k==='l'&&!inspect()){toggleLock();return}
+ if(k==='m'){
+  if(!game.state.map)return notify('Find the map on floor 1')
+  $('paper').hidden=!$('paper').hidden
+  return
+ }
+ if(['+','=','-'].includes(k)){
+  $('zoom').valueAsNumber+=k==='-'?-20:20;resize();return
+ }
+ if(k==='h'||k==='escape'){
+  $('guide').hidden=k==='escape'||!$('guide').hidden
+  if(!$('guide').hidden)document.exitPointerLock?.()
   stop();return
  }
  if(k==='b'){muted=!muted;sound?.mute(muted);notify(muted?'Audio off':'Audio on')}
@@ -119,7 +165,8 @@ canvas.onpointerdown=e=>{
  drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointerup=()=>drag=null
-canvas.onclick=async()=>{
+async function toggleLock(){
+ if(document.pointerLockElement===canvas)return document.exitPointerLock()
  if(!inspect()&&!game.state.end&&!document.pointerLockElement){
   try{await canvas.requestPointerLock()}catch{notify('Drag to look around')}
  }
@@ -139,10 +186,10 @@ function frame(now){
  local.f=keys.has('w')-keys.has('s');local.r=keys.has('d')-keys.has('a')
  local.a+=dt*2.3*(keys.has('arrowright')-keys.has('arrowleft'))
  local.pitch=clamp(local.pitch+dt*1.85*(keys.has('arrowup')-keys.has('arrowdown')))
- if(host){
-  if(now-lastInput>600)remote.f=remote.r=0
-  const inputs=duo?[local,remote]:[local]
-  for(let remaining=dt;remaining>0;remaining-=.04)game.tick(Math.min(.04,remaining),inputs)
+ const inputs=duo?[local,null]:[local]
+ for(let left=dt;left>0;left-=.04){
+  if(host)game.tick(Math.min(.04,left),inputs)
+  else if(!s.end)network.predict(local,Math.min(.04,left))
  }
  const p=s.players[index]
  if(previous){
@@ -151,7 +198,10 @@ function frame(now){
   if(p.shot>previous.shot)sound?.shot()
   if(p.heal!==previous.heal)sound?.heal()
   if(p.swing>previous.swing||p.hit>previous.hit)sound?.swipe()
-  if(p.pick!==previous.pick&&local.pick===p.pick)local.slot=p.slot
+  if(p.pick!==previous.pick&&local.pick===p.pick)local.slot=p.equipped??p.slot
+  if(log&&p.until>previous.until&&p.notice)log.action('· '+p.notice)
+  if(log&&!p.climb&&previous.climb)log.action('reached floor '+(Math.floor(p.z)+1))
+  if(log&&!p.hp&&previous.hp)log.action('went down')
  }
  const boss=s.enemies[0]
  if(boss.hp&&Math.abs(boss.z-p.z)<.6&&dist(boss,p)<4&&now>(frame.growl||0)){

@@ -10,6 +10,8 @@
 <h1>Ward 13</h1>
 <p>Recover three books, a blood crystal and Dr. Vance’s eye. Find the Witch and bring her key back to the ground floor.</p>
 <div id="setup">
+<div class="row"><label>NAME<input id="nickname" maxlength="20" placeholder="Player"></label>
+<label>SHIRT<select id="shirt"><option value="">Automatic</option><option value="#4cd5bc">Teal</option><option value="#ff91bc">Rose</option><option value="#edaa44">Amber</option><option value="#65a4ff">Blue</option><option value="#be99ef">Lilac</option><option value="#eeece0">Ivory</option></select></label></div>
 <label>HOSPITAL SIZE<select id="size"><option value="5">5 floors · 5 × 5</option><option value="8">8 floors · 8 × 8</option></select></label>
 <div class="row"><button id="solo">Play solo</button><button class="secondary" id="host">Create room</button></div>
 <form id="joinForm" class="row"><label><br>ROOM CODE<input id="code" maxlength="10" required autocomplete="off" placeholder="Enter 10 characters"></label><button class="secondary" id="join">Join</button></form>
@@ -19,7 +21,7 @@
 <p><a href="hospital.html">← Leave room</a></p></div>
 <div id="status" role="status"></div>
 <details><summary>Controls &amp; room details</summary>
-WASD to walk. Click to lock the mouse, drag to look or use the arrow keys. Touch a ladder and look 60° up or down. E interacts. Right-click uses the selected item. Equip with 1–4 or the wheel. M opens a collected map. H opens field notes. Esc releases the mouse.<br><br>
+WASD to walk. L toggles mouse lock, drag to look or use the arrow keys. Touch a ladder and look 60° up or down. E interacts. Right-click uses the selected item. Equip with 1–4 or the wheel. M toggles the collected minimap. Use + and − to resize it. Enter opens chat and sends a message. H opens field notes. Esc releases the mouse.<br><br>
 Two players share a key and objectives. The host runs the game and must keep the tab active. Share the code privately. Encrypted room traffic passes through the public EMQX relay. Solo play needs no relay.
 </details>
 </article></main>
@@ -31,8 +33,10 @@ Two players share a key and objectives. The host runs the game and must keep the
 <div id="bar"></div>
 <div id="aim">+</div><div id="prompt"></div><div id="message"></div>
 <canvas id="radar" width="124" height="124" hidden></canvas>
-<div id="paper" hidden><canvas id="plan" width="480" height="480"></canvas><div id="hint"></div></div>
-<div id="guide" hidden><b>FIELD NOTES</b><p>F1 · Find the map and radar. The exit is behind your starting point.<br>F2+ · Look for a revolver. Save five or six rounds for the glowing patient. Take the eye after it falls.<br>Follow the three books and crystal to the Witch. Return to F1 with the key.</p><div id="list"></div><p>WASD walk · click to lock · arrows look<br>E interact · 1–4 equip · right click use<br>M map · H notes · B sound · Esc unlock<br>Look 60° up or down at a ladder.</p><a href="hospital.html">Leave ward ↗</a></div>
+<div id="paper" hidden><canvas id="plan" width="480" height="480"></canvas><input type="range" id="zoom" min="120" max="360" value="185" aria-label="Minimap size"></div>
+<div id="partner"></div><div id="notices" aria-live="polite"></div>
+<form id="chat" hidden><div id="log" role="log"></div><input id="say" maxlength="180" autocomplete="off" placeholder="Enter to send and close" aria-label="Chat message"></form>
+<div id="guide" hidden><b>FIELD NOTES</b><p>F1 · Find the map and radar. The exit is behind your starting point.<br>F2+ · Look for a revolver. Save five or six rounds for the glowing patient. Take the eye after it falls.<br>Follow the three books and crystal to the Witch. Return to F1 with the key.</p><div id="list"></div><div id="hint"></div><p>WASD walk · L mouse lock · arrows look<br>E interact · 1–4 equip · right click use<br>M map · +/− size · Enter chat · H notes · B sound · Esc unlock<br>Look 60° up or down at a ladder.</p><a href="hospital.html">Leave ward ↗</a></div>
 <div id="end" hidden><small>END OF TAPE</small><h2 id="outcome"></h2><p id="result"></p><a href="hospital.html">Return to lobby ↗</a></div>
 </div>
 <script src="maze.js"></script><script src="vendor/mqtt.min.js"></script>

@@ -88,10 +88,10 @@ function bed(g){
  }
 }
 // Articulated patients with cloth folds, sunken sockets and exposed sutures.
-function figure(g,variant,boss=false,witch=false,friend=false){
- const skin=friend?0xd49a74:witch?0x98826b:[0x899583,0xa59980,0x999184][variant%3]
- const cloth=friend?0xba553f:witch?0x302237:boss?0x634234:[0x81948d,0x81806a,0x706666][variant%3]
- const eye=lit(boss?0xff712f:witch?0xa1ffdb:friend?0x372617:0xd3d7ad)
+function figure(g,variant,boss=false,witch=false){
+ const skin=witch?0x98826b:[0x899583,0xa59980,0x999184][variant%3]
+ const cloth=witch?0x302237:boss?0x634234:[0x81948d,0x81806a,0x706666][variant%3]
+ const eye=lit(boss?0xff712f:witch?0xa1ffdb:0xd3d7ad)
  const body=group(g),head=group(body,0,.505,0),arms=[],legs=[]
  oval(body,cloth,0,.34,0,.096,.134,.065)
  mesh(body,new T.CylinderGeometry(.078,witch?.155:.1,witch?.37:.17,16),cloth,0,witch?.21:.3,0,1,1,.75)
@@ -117,14 +117,14 @@ function figure(g,variant,boss=false,witch=false,friend=false){
   oval(leg,skin,0,-.17,0,.025,.068,.032)
   oval(leg,black,0,-.223,-.014,.033,.024,.059)
  }
- if(witch||variant%2||friend){
+ if(witch||variant%2){
   oval(head,black,0,.07,.009,.069,.043,.069)
-  if(!friend)for(let i=0;i<19;i++){
+  for(let i=0;i<19;i++){
    const a=i*.235-.55
    oval(head,black,.061*Math.cos(a),-.01,.061*Math.sin(a),.011,.084+(i%5)*.015,.016)
   }
  }
- if(!friend&&!witch){
+ if(!witch){
   // Wrist bands, patient ID, dressings and a hanging cannula.
   block(body,bone,.05,.378,-.064,.044,.032,.004)
   for(let i=0;i<3;i++)block(body,black,.05,.371+i*.007,-.067,.029,.002,.002)
@@ -200,6 +200,89 @@ function prop(g,k){
  }
  oval(g,lit(0xffdf96),0,.135,0,.009,.009,.009)
 }
+// A separate civilian rig keeps patient materials and poses off the co-op partner.
+function survivor(scene){
+ const root=group(scene),body=group(root),shirt=matte(0x4cd5bc),skin=0xca906b,hair=0x382722
+ const denim=0x293849,boots=0x251e1b
+ function profile(parent,material,points,depth){
+  const shape=new T.LatheGeometry(points.map(([y,r])=>new T.Vector2(r,y)),24)
+  return mesh(parent,shape,material,0,0,0,1,1,depth)
+ }
+ profile(body,shirt,[[.252,.078],[.264,.082],[.279,.075],[.346,.079],[.39,.095],[.412,.091],[.428,.048],[.43,.03]],.64)
+ oval(body,denim,0,.25,0,.079,.042,.052)
+ oval(body,boots,0,.269,0,.081,.014,.054)
+ block(body,steel,0,.27,-.054,.028,.016,.006)
+ oval(body,skin,0,.438,0,.029,.045,.028)
+ oval(body,0x222728,0,.428,0,.041,.007,.036)
+ block(body,0xebe4cc,-.046,.383,-.054,.033,.017,.004)
+ block(body,denim,-.046,.383,-.057,.022,.004,.002)
+ const head=group(body,0,.45,0)
+ profile(head,skin,[[0,.014],[.01,.026],[.025,.035],[.056,.044],[.081,.045],[.098,.038],[.108,.019],[.11,0]],1.05)
+ oval(head,hair,0,.09,.004,.048,.031,.051)
+ oval(head,hair,0,.065,.024,.046,.046,.029)
+ oval(head,hair,-.015,.091,-.032,.032,.012,.019).rotation.z=.28
+ oval(head,skin,0,.045,-.043,.006,.013,.008)
+ oval(head,0x7f4b3a,0,.023,-.036,.013,.0018,.003)
+ const limbs=[]
+ for(const side of [-1,1]){
+  oval(head,skin,.043*side,.046,0,.007,.013,.008)
+  oval(head,0xeee0cf,.017*side,.057,-.042,.009,.004,.003)
+  oval(head,0x261f1d,.017*side,.057,-.045,.0035,.0037,.002)
+  oval(head,hair,.017*side,.066,-.042,.012,.0025,.003).rotation.z=side*.1
+  oval(head,hair,.041*side,.07,0,.006,.023,.021)
+  const thigh=group(body,.042*side,.246,0),shin=group(thigh,0,-.111,0)
+  oval(thigh,denim,0,-.054,0,.036,.08,.041)
+  oval(shin,denim,0,-.045,0,.029,.072,.031)
+  oval(shin,boots,0,-.113,-.013,.031,.022,.055)
+  const upper=group(body,.089*side,.395,0),fore=group(upper,0,-.098,0)
+  oval(upper,skin,0,-.062,0,.023,.061,.024)
+  oval(upper,shirt,0,-.021,0,.034,.055,.038)
+  oval(fore,skin,0,-.044,0,.019,.063,.022)
+  oval(fore,skin,0,-.107,0,.018,.028,.022)
+  for(let i=0;i<4;i++)oval(fore,skin,.008*(i-1.5),-.125,-.01,.004,.014,.006)
+  limbs.push({side,thigh,shin,upper,fore})
+ }
+ const grip=group(limbs[0].fore,0,-.112,-.004)
+ const gear=['Revolver','Medical pipe','Bandage'].map((k,i)=>{
+  const model=group(grip)
+  prop(model,k)
+  model.children.at(-1).visible=false // remove the world pickup glint
+  model.scale.setScalar(i===1?.85:.55)
+  model.rotation.y=i===1?.32:Math.PI/2
+  model.position.set(0,i===1?.075:.035,i===0?-.046:0)
+  if(i===1)model.rotation.z=1.18
+  return model
+ })
+ let previous,phase=0
+ return function pose(q,time,visible){
+  shirt.color.set(q.color||0x4cd5bc)
+  root.visible=visible
+  if(!visible){previous=null;return}
+  const walked=previous?dist(previous,q):0
+  phase+=walked*12
+  previous={x:q.x,y:q.y}
+  const stride=q.climb?Math.sin(time*11):walked>.0001?Math.sin(phase):0
+  const slot=[q.gun,q.pipe,q.wraps>0][q.slot]?q.slot:3
+  gear.forEach((m,i)=>m.visible=i===slot)
+  root.position.set(q.x,q.z-.5,q.y);root.rotation.y=-q.a
+  body.position.y=Math.abs(stride)*.009+Math.sin(time*3)*.002
+  head.rotation.x=q.pitch*.65
+  const recoil=Math.max(0,q.shot-time-R.shotDelay+.18)
+  const swing=Math.max(0,q.swing-time-R.pipeDelay+.43)
+  const aim=slot===0?q.pitch*.65+recoil:slot===1?swing*2:-.3
+  for(const {side,thigh,shin,upper,fore} of limbs){
+   thigh.rotation.x=.48*side*stride
+   shin.rotation.x=-.08-Math.max(0,side*stride)*.34
+   const hold=slot!==3&&(side<0||slot!==1)
+   upper.rotation.z=hold?-side*.27:side*.09
+   upper.rotation.x=hold?1.17+aim:q.climb?2.5+side*stride*.45:-.29*side*stride
+   fore.rotation.x=hold?.4:.14
+   fore.rotation.z=hold?-side*.4:0
+  }
+  grip.rotation.set(-1.57,0,0)
+ }
+}
+
 // Batch repeated hospital fixtures by geometry and finish.
 function batch(root){
  const sets=new Map()
@@ -301,10 +384,11 @@ export function renderer(canvas,game,code){
   beds.filter(b=>floor(b)===z).forEach(b=>bed(group(level,b.x,z,b.y)))
   batch(level);scene.add(level);layers.push(level)
  }
- const models=new Map(),patients=[],friend=figure(group(scene),0,false,false,true)
+ const models=new Map(),patients=[],friend=survivor(scene)
  const hands=group(camera,.17,-.16,-.35),held=['Revolver','Medical pipe','Bandage'].map(k=>{
   const g=group(hands);prop(g,k);g.scale.setScalar(.66);g.rotation.y=pi/2;return g
  })
+ let shown,lastDraw=performance.now()
  function draw(state,index,a,pitch,duo){
   const p=state.players[index],z=floor(p),time=state.time
   const resolution=Math.min(1,1120/innerWidth,780/innerHeight)
@@ -341,14 +425,28 @@ export function renderer(canvas,game,code){
    f.body.visible=true
    f.body.position.set(e.x,z+.31*(1-rise),e.y+.29*(1-rise))
    f.body.rotation.set((rise-1)*pi/2+(stun?-.48:0),-e.a,u>0&&u<1?.075*Math.sin(time*34):0,'YXZ')
+   if(!stun&&u===1){
+    f.head.rotation.y=Math.sin(time*2.8+i)*.21
+    f.body.rotation.z=Math.sin(time*4+i)*.055
+    f.body.rotation.x=-.14
+   }
    f.arms.forEach((arm,j)=>{
-    arm.rotation.x=stun?0:rise*(1.25+.2*swing*(j?1:-1)+(e.attack-time>1.22?.7:0))
-    f.legs[j].rotation.x=u===1&&!stun?swing*.38*(j?1:-1):0
+    arm.rotation.x=stun?0:rise*(1.08+.29*swing*(j?1:-1)+(e.attack-time>1.22?.7:0))
+    f.legs[j].rotation.x=u===1&&!stun?swing*.27*(j?1:-1):0
    })
   })
   const q=state.players[1-index]
-  friend.body.visible=duo&&q.hp>0&&floor(q)===z&&dist(q,p)>.22
-  friend.body.position.set(q.x,q.z-.5,q.y);friend.body.rotation.y=-q.a
+  // Smooth packet-sized jumps only on the partner's visual model.
+  const now=performance.now(),blend=1-Math.exp(-(now-lastDraw)*.02)
+  lastDraw=now
+  const next={...q}
+  if(duo&&shown&&dist(shown,q)<.6&&game.visible(shown,q)){
+   for(const key of ['x','y','z','pitch'])next[key]=shown[key]+(q[key]-shown[key])*blend
+   const delta=q.a-shown.a
+   next.a=shown.a+Math.atan2(Math.sin(delta),Math.cos(delta))*blend
+  }
+  shown=game.maze.clearAt(next.x,next.y,floor(next))?next:q
+  friend(shown,time,duo&&q.hp>0&&dist(shown,p)>.22&&game.visible(p,shown))
   held.forEach((o,i)=>o.visible=i===p.slot&&[p.gun,p.pipe,p.wraps>0][i])
   hands.rotation.x=flash?.18:0;hands.rotation.y=Math.max(0,p.swing-time-R.pipeDelay+.37)*4
   r.setRenderTarget(tape);r.render(scene,camera)

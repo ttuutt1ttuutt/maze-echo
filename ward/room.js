@@ -3,7 +3,7 @@ export function newCode(){
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
  return Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>chars[b%32]).join('')
 }
-export async function connect(code,host,onPacket,onStatus){
+export async function connect(code,host,onPacket,onStatus,profile){
  const enc=new TextEncoder(),dec=new TextDecoder(),id=newCode()
  const hash=label=>crypto.subtle.digest('SHA-256',enc.encode('ward13/v1/'+label+'/'+code))
  const topic='ward13/'+Array.from(new Uint8Array(await hash('topic')),v=>v.toString(16).padStart(2,'0')).join('')
@@ -21,7 +21,7 @@ export async function connect(code,host,onPacket,onStatus){
   if(err||g?.[0]?.qos===128)return onStatus('Relay denied the room. Try again.')
   ready=true
   onStatus(host?'Room open · waiting for a second player':'Looking for host…')
-  if(!host)send({type:'join'})
+  if(!host)send({type:'join',profile})
  }))
  client.on('error',()=>onStatus('Relay unavailable. Retrying…'))
  client.on('close',()=>{ready=false;onStatus('Connection interrupted. Retrying…')})
@@ -45,7 +45,8 @@ export async function connect(code,host,onPacket,onStatus){
   if(other&&performance.now()-last>12000){
    other='';received=0;onPacket({type:'gone'});onStatus('Partner disconnected')
   }
-  if(!other&&!host)send({type:'join'})
+  if(other)send({type:'heartbeat'})
+  else if(!host)send({type:'join',profile})
  },1200)
  return {send,connected:()=>!!other,stop(){clearInterval(timer);client.end(true)}}
 }

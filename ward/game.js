@@ -84,10 +84,12 @@ export function createWard(code,n){
  // Keep the carrier above the first weapon cache and off all ladder cells.
  const bossTile=upper.filter(t=>gap[t]>0&&t>=2*area).sort((a,b)=>gap[b]-gap[a])[0]
  spawn(bossTile,true)
- for(let z=0;z<n;z++){
-  const pool=on(z).filter(t=>gap[t]>0&&t!==bossTile&&fromExit[t]>3)
-  const total=roll(R.monsters)
-  for(let j=0;j<total&&pool.length;j++)spawn(pool.splice(Math.floor(rand()*pool.length),1)[0],false)
+ // The carrier occupies its pair's slot. An odd final floor gets its own slot.
+ for(let z=0;z<n;z+=R.floorsPerMonster){
+  const end=Math.min(n,z+R.floorsPerMonster)
+  if(bossTile>=z*area&&bossTile<end*area)continue
+  const pool=available.filter(t=>t>=z*area&&t<end*area&&gap[t]>0&&fromExit[t]>3)
+  spawn(pool[Math.floor(rand()*pool.length)],false)
  }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
  const player=()=>({...start,a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
@@ -154,7 +156,7 @@ export function createWard(code,n){
   e.hp-=R.shotDamage
   if(e.hp<=0&&e.boss)state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})
  }
- function move(p,input,dt){
+ function move(p,input,dt,predict=false){
   if(!p.hp)return
   p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!p.climb){
@@ -173,7 +175,8 @@ export function createWard(code,n){
   const x=p.x+(s*input.f+c*input.r)*step,y=p.y+(-c*input.f+s*input.r)*step
   if(maze.clearAt(x,p.y,floor(p)))p.x=x
   if(maze.clearAt(p.x,y,floor(p)))p.y=y
-  if(input.pick!==p.pick){p.pick=input.pick;if(p.pick)interact(p)}
+  if(predict)return
+  if(input.pick!==p.pick){p.pick=input.pick;if(p.pick){interact(p);p.equipped=p.slot}}
   if(input.use!==p.use){p.use=input.use;if(p.use)use(p)}
  }
  const paths=new WeakMap()
@@ -181,7 +184,7 @@ export function createWard(code,n){
   if(state.end)return
   dt=Math.min(.05,dt);state.time+=dt
   const now=state.time
-  inputs.forEach((input,i)=>move(state.players[i],input,dt))
+  inputs.forEach((input,i)=>{if(input)move(state.players[i],input,dt)})
   const alive=state.players.slice(0,inputs.length).filter(p=>p.hp)
   if(!alive.length){state.end='Signal lost';return}
   if(inputs.length===2&&alive.length===1){
@@ -227,5 +230,5 @@ export function createWard(code,n){
    if(maze.clearAt(e.x,y,floor(e)))e.y=y
   }
  }
- return {n,maze,state,beds,tick,focus,tile,neighbors,visible,center}
+ return {n,maze,state,beds,tick,move,focus,tile,neighbors,visible,center}
 }

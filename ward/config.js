@@ -4,8 +4,8 @@ export const rules = Object.freeze({
   itemSpacing: 3, // minimum walking distance, in cells
   bandageChance: .64, bandageHeal: 35, pipeChance: .18,
   pistolChance: .26, ammoChance: .58, pistolRounds: [3,5], boxRounds: [2,3],
-  monsters: [2,6], ordinaryHits: [2,3], enhancedHits: [5,6],
-  wakeDistance: 6, beamRange: 15, wakeTime: 1.75, pursuit: .75,
+  floorsPerMonster: 2, ordinaryHits: [2,3], enhancedHits: [5,6],
+  wakeDistance: 6, beamRange: 15, wakeTime: 1.75, pursuit: .4,
   swipeDistance: 1.5, swipeDamage: [25,30], swipeCooldown: 1.5,
   shotDamage: 1, shotDelay: .35, pipeDelay: 6, stun: 3.5, reach: 2.7
 })
