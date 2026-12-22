@@ -18,6 +18,8 @@ Player 1 is teal and Player 2 is pink. Shirts, arrows, chat and Treasure Hunt ma
 
 Treasure Hunt uses the host’s stopwatch. Both players see each other’s trails, walls, relic pins and pickups. Undo and erase affect your own contributions. Either player can submit for the team. Capture the Treasure shares pickups and uses individual stopwatches.
 
+The host can start another round using **New game** or the mode selector. Both players switch mazes together and keep the same room and chat history. Practice, Treasure Hunt and Capture the Treasure support rooms. The four most recent notifications appear above the bottom of the screen for five seconds. Turn on reduced motion in your device settings to skip the spiral transition.
+
 ### GitHub Pages
 
 [Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/multiplayer.html) or click **Room codes** in a Practice or treasure game. The host's current maze is used.
@@ -36,7 +38,7 @@ WebRTC links two browsers directly. Only exchange invites with trusted friends. 
 
 Open the same Python server address on both devices. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Room codes → Create room**. Give the eight-character key to one friend. They can choose **Room codes**, enter the key and join without configuring the puzzle.
 
-Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
+Select the room key in the header to leave. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
 
 ## Controls and other modes
 
@@ -55,7 +57,7 @@ Install Playwright and Chromium with `python3 -m pip install playwright` and `py
 Choose **New game → Dimension → 3D · Cube**. Each side of the cube uses the selected difficulty, from 5×5×5 to 16×16×16. All five modes also work on a single 2D floor. Only 3D requires WebGL.
 
 - Some floors have disconnected regions. To reach the other side of Floor 1, climb to Floor 2, cross it and descend a different ladder. Individual floors also contain loops.
-- Move against the ladder and look about 21° up or down to climb automatically from any heading. In either treasure mode there are two to four ladders between adjacent floors. Treasure Hunt places relics on the bottom, middle and top floors. You can also use E and Q or the on-screen buttons.
+- Move against the ladder and look at least 60° up or down to climb automatically from any heading. In either treasure mode there are two to four ladders between adjacent floors. Treasure Hunt places relics on the bottom, middle and top floors. You can also use E and Q or the on-screen buttons.
 - Drag or lock the mouse to look around. Arrow keys turn horizontally and Page Up / Page Down tilt the view.
 - Arrows on the floor maps mark ladder directions. Practice and treasure modes follow your floor on arrival. Ranked and Memory leave the drawing floor under your control. One submission covers the entire cube.
 - Shared races require the same size, dimension and code. Existing three-floor leaderboard entries retain their original tags.

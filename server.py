@@ -82,7 +82,7 @@ def explore(path, data, now):
         key = secrets.token_hex(4).upper()
         while key in rooms:
             key = secrets.token_hex(4).upper()
-        rooms[key] = dict(settings=settings, players={}, collected=set())
+        rooms[key] = dict(settings=settings, players={}, collected=set(), round=0)
     else:
         key = clean(data["key"], 8).upper()
     room = rooms.get(key)
@@ -95,7 +95,7 @@ def explore(path, data, now):
         token = secrets.token_urlsafe()
         guest = any(not p["guest"] for p in players.values())
         players[token] = dict(guest=guest, name=clean(data["name"], 20), last=now, position=None)
-        return dict(key=key, token=token, guest=guest, **room["settings"])
+        return dict(key=key, token=token, guest=guest, round=room["round"], **room["settings"])
     player = players.get(data["token"])
     if not player:
         return {"error": "Session expired. Join again."}
@@ -104,18 +104,35 @@ def explore(path, data, now):
         return {}
     if path != "/api/room/update":
         raise ValueError
+    team = data.get("team") or {}
+    revision = team.get("round", 0)
+    if type(revision) is not int:
+        raise ValueError
+    if not player["guest"] and revision > room["round"]:
+        maze = team["maze"]
+        size, levels = maze["size"], maze["levels"]
+        if type(size) is not int or size not in (5, 8, 12, 16) or type(levels) is not int or levels not in (1, size):
+            raise ValueError
+        if maze["mode"] not in ("Practice", "Treasure Hunt", "Capture the Treasure"):
+            raise ValueError
+        room["settings"] = dict(size=size, levels=levels, mode=maze["mode"], code=clean(maze["code"], 24), loops=False)
+        room["round"] = revision
+        room["collected"].clear()
+    if revision != room["round"]:
+        return dict(round=room["round"], maze=room["settings"], waiting=True)
     size, levels = room["settings"]["size"], room["settings"]["levels"]
     x, y, z, angle = data["position"]
     if not (0 <= x < size and 0 <= y < size and 0 <= z < levels and -7 < angle < 7):
         raise ValueError
-    player.update(team=data.get("team"), position=[x, y, z, angle], last=now)
+    player.update(round=revision, team=team, position=[x, y, z, angle], last=now)
     if room["settings"]["mode"] in ("Capture the Treasure", "Treasure Hunt"):
         for tile in data["found"]:
             if type(tile) is not int or not 0 <= tile < size*size*levels:
                 raise ValueError
             room["collected"].add(tile)
-    other = next((p for p in players.values() if p is not player and p["position"]), None)
-    return dict(peer=other, found=sorted(room["collected"]))
+    other = next((p for p in players.values() if p is not player and p["position"] and p.get("round")==revision), None)
+    return dict(round=revision, waiting=other is None and len(players)>1,
+                peer=other, found=sorted(room["collected"]))
 
 
 def action(path, data):

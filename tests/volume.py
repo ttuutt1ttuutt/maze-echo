@@ -32,7 +32,11 @@ with sync_playwright() as p:
         before = ev("""z=>{
           const t=[...shafts][0]
           px=t%n+(eastLadders.has(t)?.79:.21)
-          pitch=z?.43:-.43
+          pitch=(z?1:-1)*Math.PI/3
+          const threshold=pitch
+          pitch*=.99
+          if(aimLadder())throw Error("Climbed below 60 degrees")
+          pitch=threshold
           return [px,py,angle]
         }""", arg=dest)
         page.wait_for_function("climb!==null")
