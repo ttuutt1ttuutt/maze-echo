@@ -16,7 +16,7 @@ Shared and local games use separate storage. The server shares nicknames, tags, 
 
 ### GitHub Pages
 
-[Open multiplayer](https://ttuutt1ttuutt.github.io/game-dev3/#multiplayer) or click **Play together** in a Practice or treasure game. The host's current maze is used.
+[Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/#multiplayer) or click **Play together** in a Practice or treasure game. The host's current maze is used.
 
 1. The host clicks **Create invite**, copies the link and sends it privately. Keep this dialog open.
 2. The guest opens the link, clicks **Accept invite** and sends the reply code back to the host.
