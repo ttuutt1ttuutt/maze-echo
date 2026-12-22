@@ -22,7 +22,9 @@ span{color:#78fce6}
 canvas{display:block;width:100%;border-radius:6px}
 #map{touch-action:none;cursor:crosshair;aspect-ratio:1}
 .scene{position:relative;flex:1;min-height:260px;overflow:hidden;border-radius:6px}
-#view{position:absolute;height:100%;image-rendering:pixelated}
+#heading{pointer-events:none}
+[data-key],#view{touch-action:none;user-select:none}
+#view{cursor:grab;position:absolute;height:100%;image-rendering:pixelated}
 #heading{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#100b23ce;padding:7px 16px;border-radius:6px;font:bold 14px monospace;white-space:nowrap}
 nav{justify-content:center;margin-top:15px;gap:7px;min-height:42px}
 nav button{min-width:46px;font-size:17px;padding:9px}
@@ -36,7 +38,7 @@ footer{font-size:14px}
 </style>
 <main>
 <header><h1>MAZE <em>ECHO</em></h1><div>
-<button id="toggle">Hide map</button> <button id="fresh">↻ New maze</button></div></header>
+<button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">↻ New maze</button></div></header>
 <p>Explore the maze and redraw its walls. Click a grid edge to add or erase a wall.</p>
 <section>
 <article><div class="row">YOUR MAP <span id="count"></span></div>
@@ -44,16 +46,16 @@ footer{font-size:14px}
 <nav><button id="undo">↶ Undo</button><button id="check">Check map</button></nav></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
 <div class="scene"><canvas id="view"></canvas><span id="heading"></span></div>
-<nav><button data-key="a" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="d" title="Turn right">↷</button></nav></article>
+<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav></article>
 </section>
-<footer><small><kbd>W</kbd> <kbd>S</kbd> Move &nbsp; <kbd>A</kbd> <kbd>D</kbd> Turn &nbsp; <kbd>M</kbd> Toggle map</small>
+<footer><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <kbd>T</kbd> Trail &nbsp; <kbd>M</kbd> Toggle map</small>
 <small><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></footer>
 <div id="message" role="status"></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), map=$('map'), view=$('view')
 const n=8, dirs=[[0,-1],[1,0],[0,1],[-1,0]]
-let x,y,d,walls,marks,seen,historyStack,hover
+let px,py,angle,showTrail=true,walls,marks,seen,historyStack,hover
 // Each edge is stored once, by its upper or left endpoint.
 function edge(i,j,k){
  return [i+(k===1),j+(k===2),k%2].join()
@@ -63,7 +65,8 @@ function start(){
  walls=new Set()
  for(let i=0;i<n;i++)for(let j=0;j<n;j++)
   for(let k=0;k<4;k++)walls.add(edge(i,j,k))
- x=3;y=7;d=0
+ const x=3,y=7
+ px=x+.5;py=y+.5;angle=0
  const stack=[[x,y]], carved=new Set([x+y*n])
  while(stack.length){
   const [i,j]=stack.at(-1)
@@ -89,7 +92,7 @@ function drawMap(){
   const [a,b,v]=id.split(',').map(Number)
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(a+1-v,b+v);c.stroke()
  }
- for(const id of seen){
+ if(showTrail)for(const id of seen){
   const a=id%n,b=Math.floor(id/n)
   c.fillStyle='#16303e';c.fillRect(a,b,1,1)
   c.fillStyle='#68dece';c.beginPath();c.arc(a+.5,b+.5,.065,0,7);c.fill()
@@ -103,7 +106,7 @@ function drawMap(){
  c.lineCap='round'
  for(const id of marks)line(id,'#ff76c8',.105)
  if(hover)line(hover,'#fff9',.075)
- c.translate(x+.5,y+.5);c.rotate(d*Math.PI/2)
+ c.translate(px,py);c.rotate(angle);c.scale(.65,.65)
  c.fillStyle='#74fce2';c.shadowColor=c.fillStyle;c.shadowBlur=18
  c.beginPath();c.moveTo(0,-.32);c.lineTo(.25,.25);c.lineTo(0,.14);c.lineTo(-.25,.25);c.fill()
  $('count').textContent=marks.size+' / '+(walls.size-4*n)+' WALLS'
@@ -134,30 +137,85 @@ $('check').onclick=()=>{
  const missing=walls.size-4*n-marks.size+wrong
  $('message').textContent=wrong+missing?missing+' missing · '+wrong+' misplaced. Keep exploring!':'Perfect map! You reconstructed the entire maze.'
 }
-function move(key){
- if(key==='m')return $('toggle').click()
- $('message').textContent=''
- if(key==='a'||key==='d')d=(d+(key==='a'?3:1))%4
- else{
-  const k=(d+(key==='s'?2:0))%4
-  if(walls.has(edge(x,y,k)))$('message').textContent='A wall blocks that path. Try turning.'
-  else{x+=dirs[k][0];y+=dirs[k][1];seen.add(x+y*n)}
- }
- render()
+$('trail').onclick=()=>{
+ showTrail=!showTrail
+ $('trail').textContent=showTrail?'Hide trail':'Show trail'
+ $('trail').setAttribute('aria-pressed',showTrail)
+ drawMap()
 }
+// Check the player's footprint against nearby horizontal and vertical edges.
+function clearAt(x,y){
+ const r=.17,left=Math.floor(x-r),right=Math.floor(x+r)
+ const top=Math.floor(y-r),bottom=Math.floor(y+r)
+ if(left!==right)for(let j=top;j<=bottom;j++)if(walls.has(edge(left,j,1)))return false
+ if(top!==bottom)for(let i=left;i<=right;i++)if(walls.has(edge(i,top,2)))return false
+ return true
+}
+const keys=new Set(),buttons=new Map()
+let drag=null,turn=0,last=performance.now()
 document.onkeydown=e=>{
- const key=({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.key]||e.key.toLowerCase()
- if(!e.ctrlKey&&!e.metaKey&&['w','a','s','d','m'].includes(key)){e.preventDefault();if(!e.repeat||'ws'.includes(key))move(key)}
+ if(e.ctrlKey||e.altKey||e.metaKey)return
+ const k=e.key.toLowerCase()
+ if(k==='m'||k==='t'){
+  if(!e.repeat)$(k==='m'?'toggle':'trail').click()
+ }else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
+  e.preventDefault();keys.add(k)
+ }
 }
-document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>move(b.dataset.key))
+document.onkeyup=e=>keys.delete(e.key.toLowerCase())
+window.onblur=()=>{keys.clear();buttons.clear();drag=null;turn=0}
+for(const b of document.querySelectorAll('[data-key]')){
+ b.onpointerdown=e=>{
+  b.setPointerCapture(e.pointerId)
+  buttons.set(e.pointerId,b.dataset.key)
+ }
+ b.onlostpointercapture= e=>buttons.delete(e.pointerId)
+}
+view.onpointerdown=e=>{
+ if(e.button!==0||drag)return
+ view.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX}
+}
+view.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return
+ turn+=(e.clientX-drag.x)*Math.PI/view.clientWidth
+ drag.x=e.clientX
+}
+view.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000)
+ last=now
+ if(keys.size||buttons.size||turn){
+  const active=new Set([...keys,...buttons.values()])
+  const held=k=>active.has(k)
+  angle+=turn+dt*2.3*(held('arrowright')-held('arrowleft'))
+  turn=0
+  const forward=(held('w')||held('arrowup'))-(held('s')||held('arrowdown'))
+  const side=held('d')-held('a')
+  const step=dt*2/Math.max(1,Math.hypot(forward,side))
+  const nx=px+step*(Math.sin(angle)*forward+Math.cos(angle)*side)
+  const ny=py+step*(-Math.cos(angle)*forward+Math.sin(angle)*side)
+  // Resolve each axis separately to slide along walls.
+  if(clearAt(nx,py))px=nx
+  if(clearAt(px,ny))py=ny
+  seen.add(Math.floor(px)+n*Math.floor(py))
+  render()
+ }
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
 $('toggle').onclick=()=>{$('toggle').textContent=document.querySelector('section').classList.toggle('full')?'Show map':'Hide map'}
 $('fresh').onclick=()=>{if((seen.size===1&&!marks.size)||confirm('Replace this maze and your drawing?'))start()}
 // Cast a ray through each screen column, stepping across grid boundaries.
 function render(){
  drawMap()
- $('heading').textContent=['NORTH','EAST','SOUTH','WEST'][d]+' · '+String.fromCharCode(65+x)+(y+1)
+ const x=Math.floor(px),y=Math.floor(py)
+ const degrees=(Math.round(angle*180/Math.PI)%360+360)%360
+ $('heading').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(degrees/45)%8]+' '+degrees+'°'+' · '+String.fromCharCode(65+x)+(y+1)
  $('visited').textContent=seen.size+' / 64 VISITED'
- const c=view.getContext('2d'),w=view.width=Math.round(view.clientWidth),h=view.height=Math.round(view.clientHeight)
+ const c=view.getContext('2d'),w=view.clientWidth,h=view.clientHeight
+ if(view.width!==w)view.width=w
+ if(view.height!==h)view.height=h
  const mid=h*.5,f=Math.min(w*.48,h*.8)
  const sky=c.createLinearGradient(0,0,0,mid)
  ;['#231454','#7634bb','#fd67a5','#ffb261'].forEach((s,i)=>sky.addColorStop(i/3,s))
@@ -178,23 +236,19 @@ function render(){
  const floor=c.createLinearGradient(0,mid,0,h)
  floor.addColorStop(0,'#75368e');floor.addColorStop(1,'#100e2b')
  c.fillStyle=floor;c.fillRect(0,mid,w,mid+1)
- c.strokeStyle='#ad65ed99';c.beginPath()
- for(let i=-10;i<=10;i++){
-  c.moveTo(w/2,mid);c.lineTo(w/2+i*h*.5,h)
-  if(i>=0){const row=mid+f*.5/(i+.5);c.moveTo(0,row);c.lineTo(w,row)}
- }
- c.stroke()
- const [dx,dy]=dirs[d]
+ const dx=Math.sin(angle),dy=-Math.cos(angle)
  for(let i=0;i<w;i++){
   const slope=(i+.5-w/2)/f,rx=dx-dy*slope,ry=dy+dx*slope
   const sx=Math.sign(rx),sy=Math.sign(ry),tx=Math.abs(1/rx),ty=Math.abs(1/ry)
-  let a=x,b=y,X=tx/2,Y=ty/2
+  let a=x,b=y
+  let X=rx===0?Infinity:((rx>0?x+1:x)-px)/rx
+  let Y=ry===0?Infinity:((ry>0?y+1:y)-py)/ry
   while(inside(a,b)){
    const vertical=X<Y,t=Math.min(X,Y),k=vertical?(sx>0?1:3):(sy>0?2:0)
    if(walls.has(edge(a,b,k))){
-    const u=(vertical?y+.5+t*ry:x+.5+t*rx)%1
+    const u=(vertical?py+t*ry:px+t*rx)%1
     const size=f/t,top=mid-size*.5
-    const light=(vertical===!!dx?23:33)+Math.min(17,t*3)
+    const light=(vertical?23:33)+Math.min(17,t*3)
     c.fillStyle='#201238';c.fillRect(i,top,1,size)
     for(let row=0;row<6;row++){
      const offset=(u*2+row%2*.5)%1
@@ -207,6 +261,13 @@ function render(){
     c.fillStyle='#75ebff';c.fillRect(i,top+size*.974,1,Math.max(1,size*.009))
     c.fillStyle='rgba(180,99,225,'+Math.min(.65,t*.065)+')';c.fillRect(i,top,1,size)
     break
+   }
+   // Project each open boundary onto the floor at the same depth as the walls.
+   const row=mid+f*.5/t
+   if(row<h){
+    c.fillStyle='#ad65ed99'
+    const width=Math.max(1,.5*Math.abs(vertical?dy:dx)/(t*Math.abs(vertical?rx:ry)))
+    c.fillRect(i,row,1,width)
    }
    if(vertical){a+=sx;X+=tx}else{b+=sy;Y+=ty}
   }
