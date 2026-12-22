@@ -49,6 +49,9 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 #summary strong{font-size:32px;color:#74fce2}
 #summary p{margin:10px 0}
 @media(max-width:760px){.review{grid-template-columns:1fr}.review #map{width:min(100%,45vh)}}
+#look{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:#c6bada}
+#sensitivity{display:inline-block;width:110px;padding:0;margin:0 6px;vertical-align:middle;accent-color:#74fce2}
+#lock[aria-pressed=true]{background:#74fce2;color:#121228}
 </style>
 <main>
 <header><h1>MAZE <em>ECHO</em></h1><div>
@@ -71,7 +74,12 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 <nav><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
 <div class="scene"><canvas id="view"></canvas><span id="heading"></span></div>
-<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav></article>
+<nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav>
+<div id="look">
+<button id="lock" aria-pressed="false">Lock mouse (L)</button>
+<label>Sensitivity <input type="range" id="sensitivity" min="25" max="300" step="5" value="100"></label>
+<output for="sensitivity" id="amount"></output>
+</div></article>
 <aside id="summary" hidden></aside></section>
 <footer><small><kbd>WASD</kbd> Move &nbsp; Drag view or <kbd>← →</kbd> Turn &nbsp; <i id="trailKey"><kbd>T</kbd> Trail</i> &nbsp; <kbd>M</kbd> Toggle map</small>
 <small id="legend"><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></footer>
@@ -287,10 +295,55 @@ function clearAt(x,y){
 }
 const keys=new Set(),buttons=new Map()
 let drag=null,turn=0,last=performance.now()
+const sensitivity=$('sensitivity')
+const preference='maze-echo-sensitivity'
+try{
+ const saved=Number(localStorage.getItem(preference))
+ if(saved>=25&&saved<=300)sensitivity.value=saved
+}catch{}
+function showSensitivity(){
+ $('amount').textContent=(sensitivity.valueAsNumber/100).toFixed(2)+'×'
+}
+showSensitivity()
+sensitivity.oninput=showSensitivity
+sensitivity.onchange=()=>{
+ try{localStorage.setItem(preference,sensitivity.value)}catch{}
+}
+function rotateBy(pixels){
+ if(view.clientWidth)turn+=pixels*Math.PI/view.clientWidth*sensitivity.valueAsNumber/100
+}
+const locked=()=>document.pointerLockElement===view
+function unlock(){
+ if(locked())document.exitPointerLock()
+}
+function lockError(){
+ $('message').textContent='Mouse lock unavailable. Drag the view or use the arrow keys to turn.'
+}
+$('lock').onclick=async()=>{
+ if(finished||drawing||$('setup').open)return
+ if(locked())return unlock()
+ try{await view.requestPointerLock()}catch{lockError()}
+}
+document.addEventListener('pointerlockerror',lockError)
+document.addEventListener('pointerlockchange',()=>{
+ drag=null;turn=0
+ if(locked()&&(finished||drawing||$('setup').open))return unlock()
+ $('lock').setAttribute('aria-pressed',locked())
+ $('lock').textContent=locked()?'Esc to release':'Lock mouse (L)'
+})
+document.addEventListener('mousemove',e=>{
+ if(locked()&&!drawing&&!finished)rotateBy(e.movementX)
+})
 document.onkeydown=e=>{
  if($('setup').open||finished)return
  if(e.ctrlKey||e.altKey||e.metaKey)return
  const k=e.key.toLowerCase()
+ if(k==='escape')return unlock()
+ if(k==='l'){
+  if(!e.repeat)$('lock').click()
+  return
+ }
+ if(e.target===sensitivity&&k.startsWith('arrow'))return
  if(k==='m'||k==='t'){
   if(!e.repeat)$(k==='m'?'toggle':'trail').click()
  }else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
@@ -298,7 +351,7 @@ document.onkeydown=e=>{
  }
 }
 document.onkeyup=e=>keys.delete(e.key.toLowerCase())
-window.onblur=()=>{keys.clear();buttons.clear();drag=null;turn=0}
+window.onblur=()=>{unlock();keys.clear();buttons.clear();drag=null;turn=0}
 for(const b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{
   b.setPointerCapture(e.pointerId)
@@ -307,13 +360,13 @@ for(const b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture= e=>buttons.delete(e.pointerId)
 }
 view.onpointerdown=e=>{
- if(e.button!==0||drag)return
+ if(locked()||e.button!==0||drag)return
  view.setPointerCapture(e.pointerId)
  drag={id:e.pointerId,x:e.clientX}
 }
 view.onpointermove=e=>{
  if(drag?.id!==e.pointerId)return
- turn+=(e.clientX-drag.x)*Math.PI/view.clientWidth
+ rotateBy(e.clientX-drag.x)
  drag.x=e.clientX
 }
 view.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
@@ -350,6 +403,7 @@ function frame(now){
 }
 requestAnimationFrame(frame)
 function layout(){
+ unlock()
  keys.clear();buttons.clear();drag=null;turn=0;stroke=null
  board.className=finished?'review':ranked?(drawing?'solo':'full'):''
  $('toggle').hidden=finished
@@ -360,6 +414,7 @@ function layout(){
   'Click or drag along edges to draw. Start on a wall to erase. '+(ranked?'M returns to exploration.':'Check gives feedback and costs the no-check bonus.')
 }
 $('toggle').onclick=()=>{
+ unlock()
  if(finished)return
  if(ranked){drawing=!drawing;layout();render()}
  else $('toggle').textContent=board.classList.toggle('full')?'Show map':'Hide map'
@@ -372,6 +427,7 @@ function rules(){
 $('kind').onchange=$('size').onchange=rules
 $('daily').onclick=()=>{$('code').value=new Date().toISOString().slice(0,10)}
 $('fresh').onclick=()=>{
+ unlock()
  keys.clear();buttons.clear();rules();$('setup').showModal()
 }
 $('cancel').onclick=()=>$('setup').close()
