@@ -126,7 +126,20 @@ summary{cursor:pointer;width:fit-content}
 <dialog id="rooms">
 <div class="row">PLAY TOGETHER<button id="backRoom">Close</button></div>
 <p id="roomInfo"></p>
-<section id="direct" hidden>
+<form id="online" hidden>
+<p id="onlineStatus" role="status"></p>
+<label>Nickname<input id="onlineName" maxlength="20" placeholder="Guest"></label>
+<button type="button" id="onlineHost">Create room</button>
+<hr>
+<label>Room code<input id="onlineCode" maxlength="10" required autocomplete="off" autocapitalize="characters"></label>
+<button id="onlineJoin">Join room</button>
+<p><small>Encrypted through the public EMQX relay. Only share your code with a friend.</small></p>
+</form>
+<section id="shareRoom" hidden>
+<strong id="shareCode" style="font: bold 26px monospace;letter-spacing:3px"></strong>
+<input id="shortLink" aria-label="Room link" readonly><button id="copyRoom">Copy link</button>
+</section>
+<section id="direct" hidden><details id="fallback"><summary>Direct invite instead</summary>
 <p id="directStatus" role="status"></p>
 <label>Nickname<input id="directName" maxlength="20" placeholder="Guest"></label>
 <button id="hostDirect">Create invite</button><button id="acceptDirect">Accept invite</button>
@@ -138,7 +151,7 @@ summary{cursor:pointer;width:fit-content}
 <button>Connect</button>
 </form></div>
 <p><small>Only connect with trusted friends. WebRTC may reveal your IP to your partner and uses Google STUN. Some networks block direct play.</small></p>
-</section>
+</details></section>
 <form id="roomForm">
 <label>Nickname<input id="nickname" maxlength="20" placeholder="Guest"></label>
 <button type="button" id="createRoom">Create room</button>
@@ -203,6 +216,7 @@ summary{cursor:pointer;width:fit-content}
 <small id="legend"><span>▲</span> You &nbsp; <span>●</span> Visited &nbsp; <b style="color:#ff84cd">━</b> Drawn wall</small></details>
 <div id="message" role="status"></div>
 </main>
+<script src="vendor/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), map=$('map'), view=$('view')
 const board=document.querySelector('section')
@@ -285,7 +299,8 @@ async function api(path,data){
 // Casual rooms share a seed and presence. Ranked submissions remain independent.
 let room=null,peer=null
 function leaveRoom(){
- if(room&&room===direct)disconnectDirect()
+ if(room?.client)stopOnline(room)
+ else if(room&&room===direct)disconnectDirect()
  else if(room&&shared)api('room/leave',{key:room.key,token:room.token}).catch(()=>{})
  room=peer=null
  $('company').textContent=''
@@ -302,10 +317,22 @@ $('roomButton').onclick=()=>{
   ranked||memory||finished?'Join a room, or start Practice or a treasure mode to host.':
   'Create a room on this maze or enter a friend’s key. Joining starts their maze. Capture pickups are shared.'
  $('roomError').textContent=''
+ lobby()
  $('rooms').showModal()
 }
 $('backRoom').onclick=()=>$('rooms').close()
 $('leaveRoom').onclick=()=>{leaveRoom();$('rooms').close();render()}
+function validMaze(data){
+ return [5,8,12,16].includes(data.size)&&[1,data.size].includes(data.levels)&&
+  ['Practice','Treasure Hunt','Capture the Treasure'].includes(data.mode)&&
+  typeof data.loops==='boolean'&&typeof data.code==='string'&&data.code.trim()&&data.code.length<=24
+}
+function validMove({name,position,found}){
+ if(typeof name!=='string'||name.length>20||!Array.isArray(position)||position.length!==4||
+    !position.every(Number.isFinite)||!Array.isArray(found)||found.length>16)return false
+ const [x,y,z]=position
+ return x>=0&&x<n&&y>=0&&y<n&&z>=0&&z<levels
+}
 function loadPartnerMaze(data){
  if(data.levels>1&&!scene3D){
   scene3D=createRenderer()
@@ -369,6 +396,7 @@ function directFailure(link,message){
   render()
  }else{
   directLobby()
+  lobby()
   $('roomError').textContent=message
  }
 }
@@ -379,6 +407,8 @@ function readDescription(value,type){
  return {type,sdp}
 }
 async function prepareDirect(){
+ if(pending)return
+ $('online').hidden=true
  $('roomError').textContent=''
  if(!window.RTCPeerConnection){
   $('roomError').textContent='This browser does not support WebRTC.'
@@ -456,9 +486,7 @@ function attachGame(link,channel){
    const data=JSON.parse(e.data)
    if(data.leave)return fail()
    if(!room&&link.guest){
-    if(![5,8,12,16].includes(data.size)||![1,data.size].includes(data.levels)||
-       !['Practice','Treasure Hunt','Capture the Treasure'].includes(data.mode)||
-       typeof data.loops!=='boolean'||typeof data.code!=='string'||!data.code.trim()||data.code.length>24)throw Error()
+    if(!validMaze(data))throw Error()
     if(!loadPartnerMaze(data))return directFailure(link,'This maze requires WebGL.')
     invite=""
     history.replaceState(null,'',location.href.split('#')[0])
@@ -466,10 +494,7 @@ function attachGame(link,channel){
     return
    }
    const {name,position,found:items}=data
-   if(room!==link||typeof name!=='string'||name.length>20||!Array.isArray(position)||
-      position.length!==4||!position.every(Number.isFinite)||!Array.isArray(items)||items.length>16)throw Error()
-   const [x,y,z]=position
-   if(x<0||x>=n||y<0||y>=n||z<0||z>=levels)throw Error()
+   if(room!==link||!validMove(data))throw Error()
    showPartner({peer:{name,position},found:items})
   }catch{fail()}
  }
@@ -1727,5 +1752,176 @@ function render(){
 }
 start()
 new ResizeObserver(render).observe(view)
-if(!shared&&(invite||location.hash==='#multiplayer'))$('roomButton').click()
+// Static site rooms. Only the two browsers know the code. The public broker
+// sees a derived topic and encrypted packets, including the join handshake.
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const encoder=new TextEncoder()
+const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%32]).join('')
+const roomHash=location.hash.match(/^#r=([a-z0-9]{10})$/i)
+let pending=null
+function lobby(){
+ const active=room?.client
+ $('online').hidden=shared||!!invite||!!room
+ $('shareRoom').hidden=!active
+ $('onlineHost').disabled=ranked||memory||finished
+ $('onlineJoin').disabled=false
+ $('onlineStatus').textContent=ranked||memory||finished?'Start Practice or a treasure game to host.':'Create a room on this maze or join a friend.'
+ $('direct').hidden=shared||!!room
+ $('fallback').open=!!invite
+ if(active)$('roomInfo').textContent=peer?'Playing with '+peer.name:'Waiting for a friend'
+}
+$('rooms').addEventListener('close',()=>{
+ if(pending)stopOnline(pending)
+})
+function stopOnline(s){
+ if(pending===s)pending=null
+ clearInterval(s.timer)
+ clearTimeout(s.deadline)
+ const goodbye=s.partner&&s.client?.connected?s.send({type:'leave',to:s.partner}):null
+ s.stopped=true
+ if(goodbye)goodbye.then(()=>s.client.end(),()=>s.client.end(true))
+ else s.client?.end(true)
+}
+$('copyRoom').onclick=async()=>{
+ const field=$('shortLink')
+ field.select()
+ try{await navigator.clipboard.writeText(field.value);$('copyRoom').textContent='Copied'}
+ catch{$('copyRoom').textContent='Copy selected link'}
+}
+function onlineError(s,message){
+ if(s.stopped)return
+ if(room===s){
+  leaveRoom()
+  $('company').textContent=message
+  render()
+ }else stopOnline(s)
+ lobby()
+ $('roomError').textContent=message
+}
+async function openOnline(host){
+ if(pending||room)return
+ const code=host?randomCode():$('onlineCode').value.trim().toUpperCase()
+ if(code.length!==10||[...code].some(c=>!alphabet.includes(c))){
+  $('roomError').textContent='Enter the 10 characters shown by the host.'
+  return
+ }
+ if(!host&&!finished&&(distance||marks.size||ranked||memory||pins.size)&&!confirm('Leave this run and join another maze?'))return
+ const s=pending={id:randomCode(),key:code,host,last:0,seq:0,received:0}
+ $('roomError').textContent=''
+ $('onlineJoin').disabled=$('onlineHost').disabled=true
+ $('onlineStatus').textContent='Connecting…'
+ $('fallback').open=false
+ const name=$('onlineName').value.trim()||'Guest'
+ const fail=()=>onlineError(s,'Relay unavailable. Retry or use a direct invite.')
+ s.deadline=setTimeout(fail,15000)
+ try{
+  const hash=label=>crypto.subtle.digest('SHA-256',encoder.encode('maze-echo/v1/'+label+'/'+code))
+  const topic='maze-echo/v1/'+Array.from(new Uint8Array(await hash('topic')),v=>v.toString(16).padStart(2,'0')).join('')
+  const key=await crypto.subtle.importKey('raw',await hash('key'),'AES-GCM',false,['encrypt','decrypt'])
+  if(s.stopped)return
+  const client=s.client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{
+   reconnectPeriod:2500,connectTimeout:10000,queueQoSZero:false,resubscribe:false
+  })
+  async function send(body){
+   if(!client.connected||s.stopped)return
+   const iv=crypto.getRandomValues(new Uint8Array(12))
+   const bytes=encoder.encode(JSON.stringify({...body,id:s.id,seq:++s.seq}))
+   const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes)
+   if(client.connected&&(!s.stopped||body.type==='leave'))client.publish(topic,new Uint8Array([...iv,...new Uint8Array(sealed)]))
+  }
+  s.send=send
+  function enter(){
+   clearTimeout(s.deadline)
+   pending=null
+   room=s
+   $('roomButton').textContent='Room '+code
+   $('shareCode').textContent=code
+   $('shortLink').value=location.href.split('#')[0]+'#r='+code
+   $('copyRoom').textContent='Copy link'
+   $('leaveRoom').hidden=false
+   if(roomHash)history.replaceState(null,'',location.href.split('#')[0])
+   lobby()
+   if(!host)$('rooms').close()
+  }
+  function tick(){
+   const now=Date.now()
+   if(s.partner&&now-s.last>20000){
+    if(!host)return onlineError(s,'Host disconnected. Join again.')
+    s.partner=null;s.received=0;peer=null;render()
+    if($('rooms').open)$('roomInfo').textContent='Waiting for a friend'
+   }
+   if(!client.connected)return
+   if(!s.partner){
+    if(!host)send({type:'join'})
+    else $('company').textContent='Waiting for a partner'
+    return
+   }
+   const position=[px,py,pz,angle],items=capture?[...found]:[]
+   const state=String([...position,...items])
+   if(state===s.state&&now-s.sent<1500)return
+   s.state=state;s.sent=now
+   send({type:'move',to:s.partner,name,position,found:items})
+  }
+  client.on('error',()=>{})
+  client.on('close',()=>{
+   if(room===s)$('company').textContent='Reconnecting…'
+  })
+  client.on('connect',()=>client.subscribe(topic,(error,grants)=>{
+   if(s.stopped)return
+   if(error||grants?.[0]?.qos===128)return fail()
+   if(pending===s){
+    clearTimeout(s.deadline)
+    if(host)enter()
+    else{
+     $('onlineStatus').textContent='Looking for the host…'
+     s.deadline=setTimeout(()=>onlineError(s,'Room unavailable. Check the code and keep the host tab open.'),15000)
+    }
+   }
+   clearInterval(s.timer)
+   s.timer=setInterval(tick,host||room===s?150:1000)
+   tick()
+  }))
+  client.on('message',async (_,packet)=>{
+   if(packet.length>2048||s.stopped)return
+   let d
+   try{
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:packet.slice(0,12)},key,packet.slice(12))
+    d=JSON.parse(new TextDecoder().decode(plain))
+   }catch{return}
+   if(s.stopped||typeof d?.id!=='string'||d.id===s.id||!Number.isSafeInteger(d.seq))return
+   if(host&&d.type==='join'){
+    if(s.partner&&s.partner!==d.id)return send({type:'full',to:d.id})
+    if(!s.partner){s.partner=d.id;s.last=Date.now();s.state=null}
+    return send({type:'start',to:d.id,mode,loops,size:n,levels,code:run.code})
+   }
+   if(d.to!==s.id)return
+   if(!host&&pending===s){
+    if(d.type==='full')return onlineError(s,'This room already has two players.')
+    if(d.type!=='start'||!validMaze(d))return
+    if(!loadPartnerMaze(d))return onlineError(s,'This maze requires WebGL.')
+    s.partner=d.id;s.last=Date.now()
+    enter()
+    clearInterval(s.timer)
+    s.timer=setInterval(tick,150)
+    tick()
+    return
+   }
+   if(d.id!==s.partner||d.seq<=s.received)return
+   if(d.type==='leave'){
+    if(!host)return onlineError(s,'The host left the room.')
+    s.last=0
+    tick()
+    return
+   }
+   if(d.type!=='move'||!validMove(d))return
+   s.received=d.seq;s.last=Date.now()
+   showPartner({peer:{name:d.name,position:d.position},found:d.found})
+   if(host&&$('rooms').open)$('roomInfo').textContent='Playing with '+d.name
+  })
+ }catch{fail()}
+}
+$('onlineHost').onclick=()=>openOnline(true)
+$('online').onsubmit=e=>{e.preventDefault();openOnline(false)}
+if(roomHash)$('onlineCode').value=roomHash[1].toUpperCase()
+if(!shared&&(invite||roomHash||location.hash==='#multiplayer'))$('roomButton').click()
 </script></html>

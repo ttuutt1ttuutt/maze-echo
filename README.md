@@ -18,6 +18,10 @@ Shared and local games use separate storage. The server shares nicknames, tags, 
 
 [Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/#multiplayer) or click **Play together** in a Practice or treasure game. The host's current maze is used.
 
+Choose **Create room** and share the ten-character code or copy the short link. The guest enters the code under **Play together** or opens the link, then selects **Join room**. Keep the host tab open. A room holds two people. Anyone with the code can read the game traffic, so share it privately.
+
+Rooms use MQTT.js 5.18.1 and the public EMQX test broker over secure WebSockets on port 8084. Browsers encrypt messages using AES-GCM before sending them. The broker can see connection details, timing and a derived topic. Availability depends on the broker and network. If the relay is unavailable, expand **Direct invite instead** on both devices.
+
 1. The host clicks **Create invite**, copies the link and sends it privately. Keep this dialog open.
 2. The guest opens the link, clicks **Accept invite** and sends the reply code back to the host.
 3. The host pastes the entire reply and clicks **Connect**. Both players stay on the game page.
@@ -40,7 +44,7 @@ Your partner appears in blue. Capture the Treasure shares pickups, while each pl
 
 ## Browser tests
 
-Install Playwright and Chromium with `python3 -m pip install playwright` and `python3 -m playwright install chromium`. Run each script in `tests/` with Python. The shared test starts a temporary server with its own database.
+Install Playwright and Chromium with `python3 -m pip install playwright` and `python3 -m playwright install chromium`. Run each script in `tests/` with Python. For `tests/relay.py`, run an MQTT broker with a WebSocket listener on localhost port 18764. The shared test starts a temporary server with its own database.
 
 ## 3D mazes
 
