@@ -1,5 +1,5 @@
 """Smoke test Memory, Treasure Hunt and the persistent standalone leaderboard."""
-from pathlib import Path
+from fixtures import classic_html
 from shutil import which
 from playwright.sync_api import sync_playwright
 
@@ -10,7 +10,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: d.accept())
     page.set_default_timeout(4000)
-    html = (Path(__file__).resolve().parents[1] / "index.html").read_text()
+    html = classic_html
     page.route("http://localhost/", lambda route: route.fulfill(body=html, content_type="text/html"))
     page.goto("http://localhost/")
     ev = page.evaluate

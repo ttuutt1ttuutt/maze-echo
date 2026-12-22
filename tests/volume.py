@@ -1,5 +1,5 @@
 """Browser coverage for 3D camera, floor traversal, map layers and switching back."""
-from pathlib import Path
+from fixtures import classic_html
 from shutil import which
 from playwright.sync_api import sync_playwright
 
@@ -10,7 +10,7 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("dialog", lambda dialog: dialog.accept())
-    page.set_content((Path(__file__).resolve().parents[1] / "index.html").read_text())
+    page.set_content(classic_html)
     ev = page.evaluate
     page.click("#fresh")
     page.select_option("#dimension", "3")

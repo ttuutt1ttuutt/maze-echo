@@ -1,0 +1,79 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif;background:#0b0c11;color:#f6f4fc}
+body{margin:0;min-height:100svh}
+[hidden]{display:none!important}
+a{color:inherit;text-decoration:none}
+.home{background:radial-gradient(ellipse at 20% 50%,#1c152e,transparent 60%),#0c0d12}
+main{margin:auto;width:min(1120px,91%);padding:4vh 0}
+header,footer,.row,.logo{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{font-size:21px;font-weight:1000;letter-spacing:-1px;font-style:italic;gap:5px}
+.logo i,h1 span{color:#b49aff}
+.logo img{width:34px;margin-right:6px}
+header{padding-bottom:24px;border-bottom:1px solid #ffffff22}
+.micro,small,footer,.rec,label,.mono{font:600 12px/1.45 monospace;letter-spacing:1.6px}
+.micro,footer{color:#9996ac}
+h1{font-size:clamp(40px,5.6vw,80px);line-height:1.03;letter-spacing:-.065em;margin:5vh 0 4vh}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.card{--ink:#bda5ff;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:start;justify-content:space-between;min-height:clamp(420px,57vh,620px);border:1px solid #49415e;overflow:hidden;border-radius:18px;background:#160e36;padding:clamp(20px,2.6vw,38px);transition:.25s}
+.card:hover,.card:focus-visible{transform:translateY(-5px);border-color:var(--ink);box-shadow:0 12px 48px #0007}
+.card canvas,.card:after,.ward:before,.lobby:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2;content:"";object-fit:cover}
+.ward{--ink:#b2deca;background:#0b1514;border-color:#354941}
+.ward:before,.lobby:before{background:center 35%/cover url(ward/ward.jpg);filter:brightness(1.65) saturate(.8)}
+.card:after{z-index:-1;background:linear-gradient(#08091355,transparent 26%,#0b09169c 52%,#0e0b19 82%)}
+.ward:after{background:repeating-linear-gradient(#0002 0 1px,transparent 1px 4px),linear-gradient(#08151333,transparent 42%,#081210 84%)}
+.card small,.rec{background:#080913ce;border:1px solid #fff3;color:var(--ink);padding:7px 12px;border-radius:5px}
+.rec{position:absolute;right:6%;color:#ff7565}
+h2{font-size:clamp(42px,4.7vw,72px);letter-spacing:-.055em;margin:0}
+.ward h2,.lobby h1{font-family:Georgia,serif;font-weight:400}
+p{line-height:1.55;color:#d1cfd9;margin:10px 0 22px;max-width:40ch}
+.card b,button{border-radius:7px;font:700 15px Arial;background:var(--ink,#b2deca);color:#10141a;display:inline-flex;align-items:center;justify-content:center;gap:22px;padding:14px 21px;border:none;cursor:pointer}
+button:hover,.card:hover b{filter:brightness(1.12)}
+em{font-size:0;width:13px;height:13px;position:relative;border-top:2px solid;border-right:2px solid}
+em:before{content:"";position:absolute;right:-1px;top:-1px;width:16px;height:2px;background:currentColor;transform-origin:right;transform:rotate(-45deg)}
+footer{margin-top:26px}
+.lobby{position:relative;isolation:isolate;background:#070e0b}
+.lobby:before{background-position:90% 50%;background-size:auto 110%;background-repeat:no-repeat}
+.lobby:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#060c0b 22%,#060d0cf7 38%,transparent 83%),repeating-linear-gradient(#0002 0 1px,transparent 1px 4px)}
+.lobby main{width:min(1160px,89%)}
+.lobby article{max-width:430px;margin-top:6vh}
+.lobby h1{margin:8px 0 18px;font-size:clamp(70px,7vw,114px)}
+.lobby small,.lobby label{color:#bbdecf}
+input,select{display:block;width:100%;border:1px solid #547068;background:#0d1816;color:white;font:16px monospace;padding:13px;border-radius:6px;margin:7px 0 15px}
+button:disabled{opacity:.45;cursor:default}
+.secondary{background:#131e1b;border:1px solid #69817a;color:#e2f2eb}
+.row>*{flex:1}
+#join{flex:0 0 auto;align-self:end;margin-bottom:15px}
+#status{color:#ffcb91;font:14px monospace;margin-top:12px}
+#roomID{font: bold 27px monospace;letter-spacing:3px}
+details{margin-top:20px;color:#cadbd2;font:14px/1.65 monospace}
+summary{cursor:pointer}
+@media(max-width:720px){.choices{grid-template-columns:1fr}.card{min-height:390px}.micro,footer{font-size:10px}.lobby:after{background:#07100fce}.lobby article{margin:4vh auto}.lobby:before{background-size:cover}.logo{font-size:16px}.logo img{width:25px}}
+#game{position:fixed;inset:0;background:black;user-select:none;font:600 clamp(13px,1.4vw,21px)/1.5 monospace;color:#f7f8df;text-shadow:1px 0 #ff606b99,-1px 0 #50cdd8aa,0 2px 4px black;letter-spacing:.05em}
+#game>*{position:absolute;pointer-events:none}
+#game #world{inset:0;width:100%;height:100%;pointer-events:auto;cursor:crosshair;filter:contrast(1.04) brightness(1.12)}
+#tape,#damage{inset:0}
+#tape{background:radial-gradient(ellipse,transparent 42%,#0409089c),repeating-linear-gradient(transparent 0 2px,#0003 3px 4px),#a9d9ca09}
+#tape:before{content:"";position:absolute;inset:-100%;background:url(ward/grain.svg);opacity:.1;animation:grain .4s infinite steps(4)}
+@keyframes grain{to{transform:translate(7%,11%)}}
+#damage{box-shadow:inset 0 0 15vw #cf1d16;opacity:0}
+#play,#record{top:4%}
+#play,#vitals{left:3%}
+#record,#bar,#radar{right:3%;text-align:right}
+#record i{color:#ed443a;font-style:normal;animation:blink 1.6s infinite steps(2)}
+@keyframes blink{50%{opacity:.16}}
+#vitals,#bar{bottom:4%}
+#bar{display:flex;gap:4px;font-size:14px}
+#bar span{border:1px solid #83938b;padding:6px;background:#05100ec9}
+#bar .equipped{border-color:white;color:white;box-shadow:inset 0 -3px #dcdac3}
+meter{width:11vw;accent-color:#a3e0ba}
+#aim,#prompt,#message,#guide,#paper,#end{left:50%;transform:translate(-50%,-50%);top:50%;text-align:center}
+#prompt,#message{top:61%;background:#050907c9;font-size:16px;padding:6px 12px}
+#prompt:empty,#message:empty{display:none}
+#message{top:76%;color:#ffdf98}
+#radar{top:14%;width:min(15vw,124px)}
+#game #guide,#game #end,#paper{background:#0c1211f5;border:1px solid #93b6a7;padding:25px;width:min(92vw,480px);font-size:15px;max-height:88vh;overflow:auto;pointer-events:auto}
+#game a{color:#b9ffe0;text-decoration:underline}
+#paper{background:#d5c9a6;color:#3d281a;text-shadow:none;transform:translate(-50%,-50%) rotate(-2deg);font:italic bold 19px cursive}
+#plan{width:min(50vh,100%)}
+@media(max-width:800px){#bar{font-size:11px;bottom:1%}#vitals{bottom:10%}#prompt,#message{width:85%}}
+@media(prefers-reduced-motion:reduce){#tape:before,#record i{animation:none}}

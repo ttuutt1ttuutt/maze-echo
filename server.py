@@ -193,9 +193,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            html = (ROOT / "index.html").read_text(encoding="utf8")
+        path = self.path.split("?")[0].lstrip("/") or "index.html"
+        if path == "classic.html":
+            html = (ROOT / "classic.html").read_text(encoding="utf8")
             self.send(html.replace('<html lang="en">', '<html lang="en" data-shared>'), html=True)
+        elif path in {"index.html", "multiplayer.html", "hospital.html", "style.css", "maze.js", "vendor/mqtt.min.js", "vendor/three.js"} or (path.startswith("ward/") and path.count("/")==1 and path.endswith((".js",".jpg",".svg"))):
+            import mimetypes
+            file = ROOT / path
+            if not file.is_file():
+                return self.send({}, 404)
+            payload = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", mimetypes.guess_type(path)[0] or "application/octet-stream")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
         elif self.path == "/api/times":
             with lock:
                 rows = [dict(row) for row in db.execute(

@@ -1,5 +1,5 @@
 """Exercise native pointer lock and saved sensitivity in Chromium."""
-from pathlib import Path
+from fixtures import classic_html
 from shutil import which
 from playwright.sync_api import sync_playwright
 
@@ -7,7 +7,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=which("chromium"))
     page = browser.new_page()
     page.set_default_timeout(3000)
-    html = (Path(__file__).resolve().parents[1] / "index.html").read_text()
+    html = classic_html
     page.route("http://localhost/**", lambda route: route.fulfill(body=html, content_type="text/html"))
     page.goto("http://localhost/")
     page.locator("#sensitivity").press("End")

@@ -1,0 +1,64 @@
+import {floor,dist} from './game.js'
+import {equipment,relics,rules as R} from './config.js'
+const $=id=>document.getElementById(id)
+const clock=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
+export function hud(game){
+ const {maze,n,state:s}=game
+ const bars=equipment.map(()=>{const el=document.createElement('span');$('bar').append(el);return el})
+ function map(p,z){
+  const c=$('plan').getContext('2d'),u=430/n
+  c.setTransform(1,0,0,1,25,25);c.clearRect(-25,-25,480,480)
+  c.strokeStyle='#352e29';c.lineWidth=3
+  for(const id of maze.walls){
+   const [x,y,v,f]=id.split(',').map(Number)
+   if(f!==z)continue
+   c.beginPath();c.moveTo(x*u,y*u);c.lineTo((x+1-v)*u,(y+v)*u);c.stroke()
+  }
+  c.textAlign='center';c.font='bold 23px cursive';c.fillStyle='#703625'
+  for(let x=0;x<n;x++)for(let y=0;y<n;y++){
+   const t=x+y*n+z*n*n
+   c.fillText(maze.shafts.has(t)?'↑':maze.shafts.has(t-n*n)?'↓':'',(x+.5)*u,(y+.65)*u)
+  }
+  if(!z)c.fillText('EXIT',maze.px*u,451)
+  c.translate(p.x*u,p.y*u);c.rotate(p.a);c.fillStyle='#ab201a';c.beginPath()
+  c.moveTo(0,-12);c.lineTo(-8,8);c.lineTo(8,8);c.fill()
+  const hints=relics.map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
+  const witch=s.items.find(o=>o.kind==='Witch'),boss=s.enemies.find(e=>e.boss)
+  if(boss.hp>0)hints.push('Vance? F'+(floor(boss)+1))
+  hints.push('Witch · F'+(floor(witch)+1))
+  $('hint').textContent=hints.join('   /   ')
+ }
+ function radar(p,z){
+  const c=$('radar').getContext('2d')
+  c.setTransform(1,0,0,1,62,62);c.clearRect(-62,-62,124,124)
+  const ring=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+  ring(0,0,60,'#04120acc');ring(0,0,3,'white')
+  c.strokeStyle='#94efaa99';c.beginPath();c.arc(0,0,s.time*29%60,0,7);c.stroke()
+  c.rotate(-p.a)
+  for(const o of [...s.items,...s.enemies]){
+   if(floor(o)!==z||dist(p,o)>4||o.hp===0)continue
+   ring((o.x-p.x)*14,(o.y-p.y)*14,3,o.hp?'#ff634b':'#f4dc87')
+  }
+ }
+ return (p,slot,status)=>{
+  const z=floor(p),t=s.time
+  $('timer').textContent=clock(t);$('floor').textContent='F '+(z+1)+' / '+n
+  $('hp').textContent=p.hp+' HP';$('health').value=p.hp
+  $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+' · H NOTES'+(s.map?' · M MAP':'')
+  $('damage').style.opacity=Math.max(0,(p.hit-t)*2)
+  $('list').textContent=s.key?'Master Ward Key':s.books.join(' • ')||'No relics yet'
+  const o=game.focus(p),tile=game.tile(p)
+  const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
+  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind):ladder?'Touch ladder · look 60° '+ladder:''
+  $('message').textContent=!p.hp?'Signal lost · Partner still alive':status||(p.until>t?p.notice:'')
+  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?'Pipe'+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
+  bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
+  if(s.radar){$('radar').hidden=false;radar(p,z)}
+  if(!$('paper').hidden)map(p,z)
+  if(s.end){
+   document.exitPointerLock?.()
+   $('end').hidden=false;$('outcome').textContent=s.end
+   $('result').textContent=clock(s.time)+' · '+(s.key?'Master Ward Key':s.books.length+' / 5 relics')
+  }
+ }
+}

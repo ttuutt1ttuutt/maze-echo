@@ -1,5 +1,5 @@
 """Run with python tests/ranked.py after installing Playwright and Chromium."""
-from pathlib import Path
+from fixtures import classic_html
 from shutil import which
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
@@ -9,7 +9,7 @@ with sync_playwright() as p:
  page.on('dialog',lambda d:d.accept())
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
- page.set_content((Path(__file__).resolve().parents[1] / 'index.html').read_text())
+ page.set_content(classic_html)
  ev=page.evaluate
  def game(size):
   page.click('#fresh')

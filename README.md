@@ -1,6 +1,20 @@
 # Maze Echo
 
-Open `index.html` in a modern browser to play. Static hosting, including GitHub Pages, saves ranked times and replays in that browser's local storage. Clearing site data clears those records.
+Serve this folder over HTTP or HTTPS and open `index.html` to select a game. For local play, run `python3 server.py` and visit `http://127.0.0.1:8000/`. Classic is now at `classic.html`. Existing multiplayer links redirect there.
+
+## Ward 13
+
+Open `hospital.html` on a desktop browser with WebGL. Choose a five or eight floor hospital, then **Play solo** or **Create room**. For co-op, give the room code to one guest. They select **Join** and the host selects **Enter ward**. Use HTTPS or localhost for room encryption. The host runs the simulation, so keep the host tab active. Leaving ends the session. Rooms use the public EMQX test relay and require internet access.
+
+- Walk with WASD. Click for mouse lock or use the arrows. Look 60° up or down against a ladder. Press E to interact, 1–4 or the wheel to equip, and right-click to use the selected item.
+- H opens field notes. B toggles sound. M opens the floor plan once collected. The radar shows red patients and gold objects. Neither overlay pauses combat.
+- Find the revolver above the first floor. Save at least six shots for the glowing patient. Bring its eye, three books and the blood crystal to the Witch. Unlock the ground-floor exit behind the starting position. Health and equipment are personal. The map, radar, relics and escape are shared.
+- `maze.js` provides the original seeded walls, ladder placements and collision tests to both games. `ward/config.js` holds the tuning constants. The renderer uses locally bundled Three.js r160 and generated materials. Its license is in `vendor/three-LICENSE.txt`.
+- Run `node tests/ward.mjs` for generation, progression and combat checks and `python3 tests/hospital.py` for browser coverage. Add `--relay` to the browser test to check two-player startup with a local MQTT WebSocket listener on port 18764.
+
+## Classic
+
+Static hosting, including GitHub Pages, saves ranked times and replays in that browser's local storage. Clearing site data clears those records.
 
 ## Shared races and leaderboard
 

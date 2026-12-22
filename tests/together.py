@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         for page, name in [(a, "Alpha"), (b, "Bravo")]:
             page.set_default_timeout(15000)
             page.on("dialog", lambda d: d.accept())
-            page.goto(url)
+            page.goto(url+"/classic.html")
         a.select_option("#playMode", "Capture the Treasure")
         a.select_option("#dimension", "3")
         a.select_option("#size", "5")
