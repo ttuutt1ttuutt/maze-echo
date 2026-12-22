@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=which("chromium"))
         a, b = browser.new_page(), browser.new_page()
         for page, name in [(a, "Alpha"), (b, "Bravo")]:
-            page.set_default_timeout(6000)
+            page.set_default_timeout(15000)
             page.on("dialog", lambda d: d.accept())
             page.goto(url)
             page.click("#fresh")
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         a.wait_for_function("document.querySelector('#race').textContent.includes('Official')")
         a.click("#scores")
         a.wait_for_selector("#times tr:nth-child(4)")
-        assert "16×16×3 · mini" in a.inner_text("#times")
+        assert "16×16×16 · mini" in a.inner_text("#times")
         print("Shared leaderboard passed")
     finally:
         server.terminate()

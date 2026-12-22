@@ -14,7 +14,7 @@ runs = {}
 lock = Lock()
 
 
-def solution(size, code):
+def solution(size, code, floor=None):
     """Reproduce the browser's seeded DFS, returning only interior edges."""
     state = 1
     for char in code:
@@ -23,12 +23,18 @@ def solution(size, code):
         state = (state * 31 + unit) % 2**32
     walls = {f"{x},{y},{v}" for x in range(size) for y in range(size)
              for v in (0, 1) if (x if v else y)}
-    stack = [((size - 1) // 2, size - 1)]
+    divider = (size - 1) // 2
+    split = floor is not None and floor % 2 == 0
+    stack = [(divider, size - 1)]
     seen = set(stack)
-    while stack:
+    while len(seen) < size * size:
+        if not stack:
+            stack.append((0, 0))
+            seen.add((0, 0))
         x, y = stack[-1]
         options = [(a, b) for a, b in ((x, y-1), (x+1, y), (x, y+1), (x-1, y))
-                   if 0 <= a < size and 0 <= b < size and (a, b) not in seen]
+                   if 0 <= a < size and 0 <= b < size and (a, b) not in seen
+                   and (not split or (a < divider) == (x < divider))]
         if not options:
             stack.pop()
             continue
@@ -40,6 +46,8 @@ def solution(size, code):
         walls.remove(f"{max(x,a)},{max(y,b)},{int(a!=x)}")
         stack.append((a, b))
         seen.add((a, b))
+    if floor is not None:
+        walls.difference_update({"0,1,0", "1,1,0", "1,0,1", "1,1,1"})
     return walls
 
 
@@ -59,7 +67,7 @@ def action(path, data):
         if type(size) is not int or size not in (5, 8, 12, 16) or len(runs) >= 2000:
             raise ValueError
         levels = data.get('levels', 1)
-        if type(levels) is not int or levels not in (1, 3):
+        if type(levels) is not int or levels not in (1, size):
             raise ValueError
         token = secrets.token_urlsafe()
         runs[token] = dict(name=clean(data["name"], 20), code=clean(data["code"], 24),
@@ -78,10 +86,11 @@ def action(path, data):
         raise ValueError
     del runs[token]
     ms = max(1, round((now-run["start"])*1000))
-    expected = solution(size, run["code"])
-    if levels == 3:
+    if levels == 1:
+        expected = solution(size, run["code"])
+    else:
         expected = {f"{edge},{z}" for z in range(levels)
-                    for edge in solution(size, run["code"] + (f"#{z}" if z else ""))}
+                    for edge in solution(size, run["code"] + (f"#{z}" if z else ""), z)}
     if set(data["marks"]) != expected:
         return {"qualified": False}
     route = data.get("route", [])
@@ -122,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 < length <= 32768 or self.headers.get_content_type() != "application/json":
+            if not 0 < length <= 131072 or self.headers.get_content_type() != "application/json":
                 raise ValueError
             data = json.loads(self.rfile.read(length))
             with lock:

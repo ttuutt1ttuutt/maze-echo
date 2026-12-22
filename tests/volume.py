@@ -18,26 +18,39 @@ with sync_playwright() as p:
     page.fill("#code", "test")
     page.click("#launch")
     assert page.is_visible("#world")
-    assert ev("result().missing===147 && level===0 && pz===.5")
+    assert ev("levels===8 && level===0 && pz===.5")
     assert ev("document.querySelector('#world').getContext('webgl').getError()") == 0
     page.keyboard.press("e")
     assert ev("!climb")
-    for dest in [1, 2]:
+    # From the first landing, face the ladder. Neither walking flat nor
+    # looking up without moving should climb.
+    ev("py=n-1.5; angle=-Math.PI/2;render()")
+    page.keyboard.down("w")
+    page.wait_for_timeout(200)
+    page.keyboard.up("w")
+    assert ev("!climb && level===0")
+    page.keyboard.down("PageUp")
+    page.wait_for_function("pitch>.55")
+    page.keyboard.up("PageUp")
+    assert ev("!climb")
+    ev("angle=Math.PI/2")
+    page.keyboard.down("w")
+    page.wait_for_timeout(150)
+    page.keyboard.up("w")
+    assert ev("!climb && level===0")
+    ev("angle=-Math.PI/2")
+    for dest in [1, 0]:
+        if dest == 0:
+            page.keyboard.down("PageDown")
+            page.wait_for_function("pitch<-.55")
+            page.keyboard.up("PageDown")
         page.keyboard.down("w")
-        page.wait_for_function("connections(atPlayer())==='↑'")
+        page.wait_for_function("climb!==null")
         page.keyboard.up("w")
-        page.keyboard.press("e")
-        page.wait_for_function("z=>pz>z-.5&&pz<z+.5", arg=dest)
         page.wait_for_function("z=>level===z&&sheet===z", arg=dest)
         assert ev("pz===level+.5 && !climb")
-    page.click('[data-key="q"]')
-    page.wait_for_function("level===1")
-    page.keyboard.down("s")
-    page.wait_for_function("connector(atPlayer()-n*n)==='Stairs' && connections(atPlayer())==='↓'")
-    page.keyboard.up("s")
-    page.keyboard.press("q")
-    page.wait_for_function("level===0")
-    assert ev("route.some(tile=>storey(tile)===2)")
+    assert ev("route.some(tile=>storey(tile)===1)")
+    ev("angle=pitch=0")
     rect = page.locator("#view").bounding_box()
     cx, cy = rect["x"]+rect["width"]/2, rect["y"]+rect["height"]/2
     page.mouse.move(cx, cy)
@@ -45,12 +58,12 @@ with sync_playwright() as p:
     page.mouse.move(cx+80, cy-80)
     page.mouse.up()
     page.wait_for_function("pitch>0 && angle>0")
-    for z in range(3):
+    for z in range(8):
         page.select_option("#floor", str(z))
         page.locator("#map").click(position={"x": 50, "y": 75})
-    assert ev("marks.size===3 && new Set([...marks].map(floorOfEdge)).size===3")
+    assert ev("marks.size===8 && new Set([...marks].map(floorOfEdge)).size===8")
     ev("marks=new Set([...walls].filter(id=>interior(id)&&floorOfEdge(id)===0))")
-    assert ev("result().missing") == 98
+    assert ev("result().missing === layerWalls.slice(1).flat().length")
     ev("marks=new Set([...walls].filter(interior))")
     page.click("#check")
     assert "100.0%" in page.inner_text("#summary")
@@ -61,5 +74,43 @@ with sync_playwright() as p:
     page.click("#launch")
     assert page.is_hidden("#world") and page.is_hidden("#floor")
     assert ev("pitch===0 && levels===1 && result().missing===49")
+    for size in [1, 5, 8, 12, 16]:
+        page.click("#fresh")
+        page.select_option("#dimension", "1" if size == 1 else "3")
+        page.select_option("#size", str(max(5, size)))
+        page.select_option("#shape", "Loops and rooms")
+        page.select_option("#kind", "Capture the Treasure")
+        page.click("#launch")
+        assert page.is_hidden("#check")
+        assert ev("treasures.size===Math.max(3,levels) && !found.size")
+        assert ev("levels") == size
+        # Traverse the actual wall and ladder graph, first flat, then in 3D.
+        assert ev("""()=>{
+          function reachable(vertical){
+            const visited=new Set([atPlayer()])
+            for(const tile of visited){
+              const x=tile%n,y=Math.floor(tile/n)%n,z=storey(tile)
+              for(let k=0;k<4;k++)if(!walls.has(edge(x,y,k,z))){
+                visited.add(tileAt(x+dirs[k][0],y+dirs[k][1],z))
+              }
+              if(vertical&&shafts.has(tile))visited.add(tile+n*n)
+              if(vertical&&shafts.has(tile-n*n))visited.add(tile-n*n)
+            }
+            return visited
+          }
+          return reachable(true).size===n*n*levels &&
+            (levels===1 || !reachable(false).has([...treasures][0]))
+        }""")
+        if size in (1, 5):
+            for i, tile in enumerate(ev("[...treasures]"), 1):
+                ev("""t=>{
+                  level=storey(t);selectFloor(level);pz=level+.5
+                  px=t%n+.5;py=Math.floor(t/n)%n+.5
+                }""", tile)
+                page.keyboard.down("w")
+                page.wait_for_function("i=>found.size===i", arg=i)
+                page.keyboard.up("w")
+            assert ev("finished && marks.size===0")
+            assert "All treasures captured" in page.inner_text("#summary")
     assert not errors, errors
     print("3D movement and mapping passed")
