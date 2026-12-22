@@ -12,13 +12,13 @@ One board lists every perfect ranked finish across sizes, fastest first. Puzzle 
 
 Shared and local games use separate storage. The server shares nicknames, tags, times and routes with its users. It is intended for friendly competition with trusted players. Names are unverified, routes are client-reported and the browser knows the solution. It has no account system or anti-cheat. A server restart or an hour without a heartbeat invalidates unfinished server runs. Completed times persist in SQLite.
 
-## Play together
+## Room codes
 
 ### GitHub Pages
 
-[Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/#multiplayer) or click **Play together** in a Practice or treasure game. The host's current maze is used.
+[Open multiplayer](https://ttuutt1ttuutt.github.io/maze-echo/multiplayer.html) or click **Room codes** in a Practice or treasure game. The host's current maze is used.
 
-Choose **Create room** and share the ten-character code or copy the short link. The guest enters the code under **Play together** or opens the link, then selects **Join room**. Keep the host tab open. A room holds two people. Anyone with the code can read the game traffic, so share it privately.
+Choose **Create room** and share the ten-character code or copy the short link. The guest enters the code under **Room codes** or opens the link, then selects **Join room**. Keep the host tab open. A room holds two people. Anyone with the code can read the game traffic, so share it privately.
 
 Rooms use MQTT.js 5.18.1 and the public EMQX test broker over secure WebSockets on port 8084. Browsers encrypt messages using AES-GCM before sending them. The broker can see connection details, timing and a derived topic. Availability depends on the broker and network. If the relay is unavailable, expand **Direct invite instead** on both devices.
 
@@ -30,7 +30,7 @@ WebRTC links two browsers directly. Only exchange invites with trusted friends. 
 
 ### Python server
 
-Open the same Python server address on both devices. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Play together → Create room**. Give the eight-character key to one friend. They can choose **Play together**, enter the key and join without configuring the puzzle.
+Open the same Python server address on both devices. Use the mode selector beside the title to choose Practice, Treasure Hunt or Capture the Treasure. Start a 2D or 3D maze and choose **Room codes → Create room**. Give the eight-character key to one friend. They can choose **Room codes**, enter the key and join without configuring the puzzle.
 
 Your partner appears in blue. Capture the Treasure shares pickups, while each player keeps their own drawings and stopwatch. Select the room key in the header to leave. Starting a new run leaves the room too. The server drops inactive players after 90 seconds and forgets empty rooms. Restarting it closes all rooms.
 

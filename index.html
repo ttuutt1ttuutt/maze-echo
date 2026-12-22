@@ -120,11 +120,11 @@ summary{cursor:pointer;width:fit-content}
 <header><h1>MAZE <em>ECHO</em></h1>
 <select id="playMode" aria-label="Game mode"></select>
 <span id="mode"></span><span id="clock"></span>
-<button id="roomButton">Play together</button><button id="fresh">New game</button></header>
+<button id="roomButton">Room codes</button><button id="fresh">New game</button></header>
 <div id="company" role="status"></div>
 <div id="race" role="status"></div>
 <dialog id="rooms">
-<div class="row">PLAY TOGETHER<button id="backRoom">Close</button></div>
+<div class="row">MULTIPLAYER · ROOM CODES<button id="backRoom">Close</button></div>
 <p id="roomInfo"></p>
 <form id="online" hidden>
 <p id="onlineStatus" role="status"></p>
@@ -304,7 +304,7 @@ function leaveRoom(){
  else if(room&&shared)api('room/leave',{key:room.key,token:room.token}).catch(()=>{})
  room=peer=null
  $('company').textContent=''
- $('roomButton').textContent='Play together'
+ $('roomButton').textContent='Room codes'
 }
 $('roomButton').onclick=()=>{
  resetInput()
@@ -1757,7 +1757,7 @@ new ResizeObserver(render).observe(view)
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const encoder=new TextEncoder()
 const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%32]).join('')
-const roomHash=location.hash.match(/^#r=([a-z0-9]{10})$/i)
+let roomHash=null
 let pending=null
 function lobby(){
  const active=room?.client
@@ -1922,6 +1922,15 @@ async function openOnline(host){
 }
 $('onlineHost').onclick=()=>openOnline(true)
 $('online').onsubmit=e=>{e.preventDefault();openOnline(false)}
-if(roomHash)$('onlineCode').value=roomHash[1].toUpperCase()
-if(!shared&&(invite||roomHash||location.hash==='#multiplayer'))$('roomButton').click()
+function openRoomLink(){
+ if(shared||room||pending||direct)return
+ roomHash=location.hash.match(/^#r=([a-z0-9]{10})$/i)
+ invite=location.hash.startsWith('#invite=')?location.hash.slice(8):''
+ if(!invite&&!roomHash&&location.hash!=='#multiplayer')return
+ $('onlineCode').value=roomHash?roomHash[1].toUpperCase():''
+ if(!$('rooms').open)$('roomButton').click()
+ else lobby()
+}
+window.addEventListener('hashchange',openRoomLink)
+openRoomLink()
 </script></html>
