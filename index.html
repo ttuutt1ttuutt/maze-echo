@@ -24,7 +24,7 @@ canvas{display:block;width:100%;border-radius:6px}
 .scene{position:relative;flex:1;min-height:260px;overflow:hidden;border-radius:6px}
 #heading{pointer-events:none}
 [data-key],#view{touch-action:none;user-select:none}
-#view{cursor:grab;position:absolute;height:100%;image-rendering:pixelated}
+#view{user-select:none;cursor:grab;position:absolute;height:100%;image-rendering:pixelated}
 #heading{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#100b23ce;padding:7px 16px;border-radius:6px;font:bold 14px monospace;white-space:nowrap}
 nav{justify-content:center;margin-top:15px;gap:7px;min-height:42px}
 nav button{min-width:46px;font-size:17px;padding:9px}
@@ -52,17 +52,35 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 #look{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:#c6bada}
 #sensitivity{display:inline-block;width:110px;padding:0;margin:0 6px;vertical-align:middle;accent-color:#74fce2}
 #lock[aria-pressed=true]{background:#74fce2;color:#121228}
+#leaders{width:min(640px,95vw);max-height:80vh}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+td,th{padding:12px 4px;border-bottom:1px solid #41385e;overflow-wrap:anywhere}
+td:nth-child(3),#clock{font-variant-numeric:tabular-nums;white-space:nowrap;color:#74fce2}
+td:last-child{color:#ffaae1}
+#race{color:#74fce2;font-size:14px;overflow-wrap:anywhere}
+header div{display:flex;flex-wrap:wrap;gap:6px}
+#summary button{margin-top:12px}
+#mode{overflow-wrap:anywhere}
 </style>
 <main>
 <header><h1>MAZE <em>ECHO</em></h1><div>
-<button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">New game</button></div></header>
+<button id="sound" aria-pressed="false">Sound off</button><button id="leader">Leaderboard</button><button id="trail" aria-pressed="true">Hide trail</button> <button id="toggle">Hide map</button> <button id="fresh">New game</button></div></header>
 <div class="row" style="margin-top:20px"><span id="mode"></span><span id="clock"></span></div>
 <p id="guide"></p>
+<div id="race" role="status"></div>
+<dialog id="leaders">
+<div class="row">RANKED TIMES <button id="close">Close</button></div>
+<p id="scope"></p>
+<table><thead><tr><th>#</th><th>Player</th><th>Time</th><th>Puzzle tag</th></tr></thead><tbody id="times"></tbody></table>
+<p id="empty"></p>
+</dialog>
 <dialog id="setup">
 <form id="settings">
 <h2>New game</h2>
-<label>Mode<select id="kind"><option>Ranked</option><option>Practice</option></select></label>
+<label>Player name<input id="player" maxlength="20" placeholder="Guest" autocomplete="off"></label>
+<label>Mode<select id="kind"><option>Ranked</option><option>Practice</option><option>Memory</option><option>Treasure Hunt</option></select></label>
 <label>Difficulty<select id="size"><option value="5">Easy · 5 × 5</option><option value="8" selected>Normal · 8 × 8</option><option value="12">Hard · 12 × 12</option><option value="16">Expert · 16 × 16</option></select></label>
+<label id="shapeLabel" hidden>Layout<select id="shape"><option>Classic</option><option>Loops and rooms</option></select></label>
 <label>Maze code<input id="code" maxlength="24" placeholder="Leave blank for a random maze"></label>
 <button type="button" id="daily">Use today's maze</button>
 <p id="rules"></p>
@@ -71,7 +89,7 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 <section>
 <article><div class="row">YOUR MAP <span id="count"></span></div>
 <canvas id="map" width="800" height="800" aria-label="Editable maze grid"></canvas>
-<nav><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
+<nav><button id="pin" hidden>Mark treasure</button><button id="undo">↶ Undo</button><button id="redo">Redo ↷</button><button id="hint">Check</button><button id="check">Submit</button></nav></article>
 <article><div class="row">FIRST PERSON <span id="visited"></span></div>
 <div class="scene"><canvas id="view"></canvas><span id="heading"></span></div>
 <nav><button data-key="arrowleft" title="Turn left">↶</button><button data-key="w" title="Forward">↑</button><button data-key="s" title="Backward">↓</button><button data-key="arrowright" title="Turn right">↷</button></nav>
@@ -88,8 +106,11 @@ select,input{display:block;width:100%;background:#100c21;color:white;padding:12p
 <script>
 const $=id=>document.getElementById(id), map=$('map'), view=$('view')
 const board=document.querySelector('section')
-let n=8,ranked=false,finished=false,drawing=false,started,limit,distance,hints,stroke,redoStack
-const limits={5:300,8:480,12:600,16:480}
+let n=8,ranked=false,finished=false,drawing=false,started,speedTarget,distance,hints,stroke,redoStack
+const speedTargets={5:300,8:480,12:600,16:480}
+function stopwatch(ms){
+ return timeLabel(Math.floor(ms/1000))+'.'+String(Math.floor(ms%1000)).padStart(3,'0')
+}
 function timeLabel(seconds){
  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
 }
@@ -105,17 +126,185 @@ function edge(i,j,k){
  return [i+(k===1),j+(k===2),k%2].join()
 }
 const inside=(i,j)=>i>=0&&j>=0&&i<n&&j<n
+let loops=false
+let mode='Practice',memory=false,hunt=false,pinning=false
+let treasures,found,pins,beacons,audio,lastStep=0
+$('sound').onclick=()=>{
+ if(!window.AudioContext)return
+ audio??=new AudioContext()
+ const enabled=$('sound').getAttribute('aria-pressed')!=='true'
+ $('sound').setAttribute('aria-pressed',enabled)
+ $('sound').textContent=enabled?'Sound on':'Sound off'
+ if(enabled){audio.resume();tone(620,.1)}
+}
+function tone(hz,duration){
+ if(!audio||$('sound').getAttribute('aria-pressed')!=='true')return
+ const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime
+ osc.type='sine'
+ osc.frequency.setValueAtTime(hz,t)
+ osc.frequency.exponentialRampToValueAtTime(hz*.65,t+duration)
+ gain.gain.setValueAtTime(.08,t)
+ gain.gain.exponentialRampToValueAtTime(.001,t+duration)
+ osc.connect(gain).connect(audio.destination)
+ osc.start(t);osc.stop(t+duration)
+}
+function collect(tile){
+ if(!hunt||!treasures.has(tile)||found.has(tile))return
+ found.add(tile)
+ tone(1200,.35)
+ $('race').textContent=found.size+' / 3 relics collected · Mark their cells on your map.'
+}
+$('pin').onclick=()=>{
+ pinning=!pinning
+ $('pin').textContent=pinning?'Draw walls':'Mark treasure'
+ map.style.cursor=pinning?'cell':'crosshair'
+}
+const shared=document.documentElement.hasAttribute('data-shared')
+const storageKey='maze-echo-times-v1'
+let run,offlineTimes=[],route=[],ghost=0
+try{
+ offlineTimes=JSON.parse(localStorage.getItem(storageKey)||'[]')
+ $('player').value=localStorage.getItem('maze-player')||''
+}catch{}
+async function api(path,data){
+ const response=await fetch('/api/'+path,data?{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),
+  signal:AbortSignal.timeout(5000)
+ }:{signal:AbortSignal.timeout(5000)})
+ if(!response.ok)throw Error('Server unavailable')
+ return response.json()
+}
+async function showTimes(){
+ resetInput()
+ const rows=$('times')
+ rows.replaceChildren()
+ $('scope').textContent=shared?'Shared server · All difficulties':'This device · All difficulties'
+ $('empty').textContent='Loading…'
+ $('leaders').showModal()
+ try{
+  const entries=shared?await api('times'):offlineTimes
+  rows.replaceChildren()
+  entries.sort((a,b)=>a.ms-b.ms)
+  $('empty').textContent=entries.length?'':'Finish a perfect ranked map to set the first time.'
+  for(const [index,item] of entries.entries()){
+   const row=rows.insertRow()
+   for(const value of [index+1,item.name,stopwatch(item.ms),item.size+'×'+item.size+' · '+item.code]){
+    row.insertCell().textContent=value
+   }
+   if(finished&&ranked&&item.size===n&&item.code===run.code){
+    const watch=document.createElement('button')
+    watch.textContent='Watch route'
+    watch.onclick=async()=>{
+     try{
+      const path=shared?await api('route/'+item.id):item.route
+      if(!path?.length){watch.textContent='No route';return}
+      if(!$('leaders').open||!finished)return
+      $('leaders').close()
+      replay(path)
+     }catch{watch.textContent='Retry replay'}
+    }
+    row.lastChild.append(document.createElement('br'),watch)
+   }
+  }
+ }catch{$('empty').textContent='Could not load ranked times. Reopen to retry.'}
+}
+$('leader').onclick=showTimes
+$('close').onclick=()=>$('leaders').close()
+function beginRun(code){
+ const name=$('player').value.trim()||'Guest'
+ const current=run={name,size:n,code}
+ $('race').textContent=''
+ if(!ranked)return
+ try{localStorage.setItem('maze-player',name)}catch{}
+ if(shared){
+  current.session=api('start',current).catch(()=>null)
+  $('race').textContent='Connecting to race…'
+  current.session.then(()=>progress(current))
+ }
+}
+async function progress(current){
+ const session=await current.session
+ if(current!==run||finished)return
+ if(!session){
+  $('race').textContent='Server unavailable. This run cannot post a time.'
+  return
+ }
+ try{
+  const players=await api('progress',{token:session.token,count:marks.size})
+  if(current!==run||finished)return
+  $('race').textContent=players.length?'Racing · '+players.map(p=>p.name+' ('+p.count+' walls)').join(' · '):'Solo · Share the size and code to race'
+ }catch{
+  if(current===run&&!finished)$('race').textContent='Race connection interrupted'
+ }
+ if(current===run&&!finished)setTimeout(()=>progress(current),2000)
+}
+async function saveTime(ms,perfect){
+ const current=run
+ const status=$('race')
+ status.textContent=perfect?'Saving time…':'Only exact maps qualify for the leaderboard.'
+ if(!shared){
+  if(!perfect)return
+  offlineTimes.push({...current,ms,route:route.slice(0,3000)})
+  try{
+   localStorage.setItem(storageKey,JSON.stringify(offlineTimes))
+   status.textContent='Ranked time saved on this device.'
+  }catch{status.textContent='Storage unavailable. Time saved for this session only.'}
+  return
+ }
+ const marksAtFinish=[...marks],path=route.slice(0,3000)
+ try{
+  const session=await current.session
+  if(!session)throw Error()
+  const result=await api('finish',{token:session.token,marks:marksAtFinish,route:path})
+  if(run!==current||!perfect)return
+  if(!result.qualified)throw Error()
+  status.textContent='Official server time · '+stopwatch(result.ms)
+  $('clock').textContent=stopwatch(result.ms)
+ }catch{
+  if(run===current&&perfect)status.textContent='Could not confirm submission. Check the leaderboard.'
+ }
+}
+function replay(path){
+ cancelAnimationFrame(ghost)
+ const current=run
+ const first=performance.now()
+ function step(now){
+  if(run!==current||!finished)return
+  drawMap()
+  const c=map.getContext('2d')
+  c.setLineDash([])
+  c.strokeStyle='#f7efff';c.lineWidth=.055
+  c.beginPath()
+  const end=Math.min(path.length-1,Math.floor(Math.max(0,now-first)/Math.min(120,15000/path.length)))
+  for(let i=0;i<=end;i++)c.lineTo(path[i]%n+.5,Math.floor(path[i]/n)+.5)
+  c.stroke()
+  c.fillStyle='#fff'
+  c.beginPath();c.arc(path[end]%n+.5,Math.floor(path[end]/n)+.5,.15,0,2*Math.PI);c.fill()
+  if(end<path.length-1)ghost=requestAnimationFrame(step)
+ }
+ ghost=requestAnimationFrame(step)
+}
+
 function start(){
  n=Number($('size').value)
  const code=$('code').value.trim()||Math.random().toString(36).slice(2,9)
+ beginRun(code)
  const random=randomizer(code)
- limit=limits[n]
+ speedTarget=speedTargets[n]
  finished=drawing=false
  distance=hints=0
  stroke=null;redoStack=[]
  $('summary').hidden=true
- $('mode').textContent=(ranked?'RANKED':'PRACTICE')+' · '+n+' × '+n+' · '+code
- for(const id of ['heading','visited','legend','trailKey','hint','trail'])$(id).hidden=ranked
+ memory=mode==='Memory'
+ hunt=mode==='Treasure Hunt'
+ lastStep=0
+ pinning=false
+ map.style.cursor='crosshair'
+ $('pin').hidden=!hunt
+ $('pin').textContent='Mark treasure'
+ loops=!ranked&&$('shape').value==='Loops and rooms'
+ $('mode').textContent=mode.toUpperCase()+(loops?' · LOOPS':'')+' · '+n+' × '+n+' · '+code
+ for(const id of ['heading','visited','legend','trailKey','hint','trail'])$(id).hidden=ranked||memory
  $('toggle').hidden=false
  $('fresh').textContent='New game'
  started=performance.now()
@@ -139,7 +328,29 @@ function start(){
   const a=i+dirs[k][0],b=j+dirs[k][1]
   stack.push([a,b]);carved.add(a+b*n)
  }
- seen=new Set([x+y*n]);marks=new Set();historyStack=[];hover=null
+ // Additional passages never disconnect a previously reachable cell.
+ if(loops){
+  for(const id of walls)if(interior(id)&&random()<.14)walls.delete(id)
+  for(let room=0;room<Math.ceil(n/5);room++){
+   const a=Math.floor(random()*(n-1)),b=Math.floor(random()*(n-1))
+   for(let offset=0;offset<2;offset++){
+    walls.delete(edge(a+offset,b,2))
+    walls.delete(edge(a,b+offset,1))
+   }
+  }
+ }
+ beacons=new Map()
+ for(const id of walls){
+  if(random()<.115)beacons.set(id,['#ffae43','#57ffe4','#ff679f'][Math.floor(random()*3)])
+ }
+ treasures=new Set();found=new Set();pins=new Set()
+ if(hunt){
+  const pool=Array.from({length:n*n},(_,i)=>i).filter(i=>i!==x+y*n)
+  while(treasures.size<3)treasures.add(pool.splice(Math.floor(random()*pool.length),1)[0])
+  $('race').textContent='0 / 3 relics · Walk through the gold diamonds, then mark their cells.'
+ }
+ route=[x+y*n]
+ seen=new Set(route);marks=new Set();historyStack=[];hover=null
  $('message').textContent=''
  render()
 }
@@ -151,7 +362,7 @@ function drawMap(){
   const [a,b,v]=id.split(',').map(Number)
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(a+1-v,b+v);c.stroke()
  }
- if(showTrail&&!ranked&&!finished)for(const id of seen){
+ if(showTrail&&!ranked&&!memory&&!finished)for(const id of seen){
   const a=id%n,b=Math.floor(id/n)
   c.fillStyle='#16303e';c.fillRect(a,b,1,1)
   c.fillStyle='#68dece';c.beginPath();c.arc(a+.5,b+.5,.065,0,7);c.fill()
@@ -161,6 +372,13 @@ function drawMap(){
  c.strokeStyle='#ad95ff';c.lineWidth=.075;c.strokeRect(0,0,n,n)
  for(let i=1;i<n;i++)for(let j=1;j<n;j++){
   c.fillStyle='#9486ba';c.fillRect(i-.035,j-.035,.07,.07)
+ }
+ if(hunt){
+  c.font='bold .55px sans-serif';c.textAlign='center'
+  for(const tile of new Set(finished?[...pins,...treasures]:pins)){
+   c.fillStyle=!finished?'#ffcd62':!treasures.has(tile)?'#ff546f':pins.has(tile)?'#74fce2':'#ffcd62'
+   c.fillText('◆',tile%n+.5,Math.floor(tile/n)+.69)
+  }
  }
  c.lineCap='round'
  $('count').textContent=marks.size+' / '+(walls.size-4*n)+' WALLS'
@@ -174,7 +392,7 @@ function drawMap(){
  }
  for(const id of marks)line(id,'#ff76c8',.105)
  if(hover)line(hover,'#fff9',.075)
- if(ranked)return
+ if(ranked||memory)return
  c.translate(px,py);c.rotate(angle);c.scale(.65,.65)
  c.fillStyle='#74fce2';c.shadowColor=c.fillStyle;c.shadowBlur=18
  c.beginPath();c.moveTo(0,-.32);c.lineTo(.25,.25);c.lineTo(0,.14);c.lineTo(-.25,.25);c.fill()
@@ -208,25 +426,38 @@ function paint(e){
 map.oncontextmenu=e=>e.preventDefault()
 map.onpointerdown=e=>{
  if(finished||stroke)return
+ if(pinning){
+  const r=map.getBoundingClientRect()
+  const a=Math.floor(((e.clientX-r.left)*800/r.width-16)*n/768)
+  const b=Math.floor(((e.clientY-r.top)*800/r.height-16)*n/768)
+  if(!inside(a,b))return
+  const tile=a+b*n
+  if(pins.size>=3&&!pins.has(tile))return
+  historyStack.push(snapshot());redoStack=[]
+  if(pins.has(tile))pins.delete(tile);else pins.add(tile)
+  drawMap();return
+ }
  const id=target(e)
  if(!id)return
  const [a,b,v]=id.split(',').map(Number)
  if(e.button===2&&!marks.has(id))return
- historyStack.push(new Set(marks));redoStack=[]
+ historyStack.push(snapshot());redoStack=[]
  stroke={pointer:e.pointerId,vertical:v,fixed:v?a:b,start:v?b:a,erase:e.button===2||marks.has(id)}
  map.setPointerCapture(e.pointerId)
  $('message').textContent=''
  hover=null;paint(e)
 }
 map.onpointermove=e=>{
+ if(finished)return
  if(stroke)return paint(e)
- hover=target(e);drawMap()
+ hover=pinning?null:target(e);drawMap()
 }
 map.onlostpointercapture=()=>{stroke=null}
-map.onpointerleave=()=>{hover=null;drawMap()}
+map.onpointerleave=()=>{hover=null;if(!finished)drawMap()}
+function snapshot(){return {marks:new Set(marks),pins:new Set(pins)}}
 function restore(from,to){
  if(!from.length||finished)return
- to.push(marks);marks=from.pop();$('message').textContent='';drawMap()
+ to.push(snapshot());({marks,pins}=from.pop());$('message').textContent='';drawMap()
 }
 $('undo').onclick=()=>restore(historyStack,redoStack)
 $('redo').onclick=()=>restore(redoStack,historyStack)
@@ -237,29 +468,32 @@ function result(){
  return {correct,wrong,missing:total-correct,accuracy:correct/(total+wrong)}
 }
 $('hint').onclick=()=>{
- if(ranked||finished)return
+ if(ranked||memory||finished)return
  hints++
  const {wrong,missing}=result()
  $('message').textContent=missing+' missing · '+wrong+' misplaced. Check used.'
 }
 $('check').onclick=()=>{
+ resetInput()
  if(!finished&&confirm('Submit this map? This ends your run.'))finish()
 }
 function finish(){
  if(finished)return
  finished=true
- const elapsed=Math.floor((performance.now()-started)/1000)
- const expired=ranked&&elapsed>=limit
- const seconds=expired?limit:elapsed
- const {correct,wrong,missing,accuracy}=result()
+ const ms=Math.max(1,Math.round(performance.now()-started))
+ const seconds=ms/1000
+ const {correct,wrong,missing,accuracy:wallAccuracy}=result()
+ const placed=[...pins].filter(tile=>treasures.has(tile)).length
+ const accuracy=hunt?wallAccuracy*.7+.05*(placed+found.size):wallAccuracy
+ tone(accuracy===1?980:320,.4)
  // Scale bonuses by map accuracy so a blank submission earns zero.
  const base=Math.round(5000*accuracy)
- const speed=Math.round(2000*accuracy*Math.max(0,1-seconds/limit))
+ const speed=Math.round(2000*accuracy*Math.max(0,1-seconds/speedTarget))
  const efficiency=Math.round(2000*accuracy*Math.min(1,(n*n-1)/Math.max(1,distance)))
  const bonus=hints?0:Math.round(1000*accuracy)
  const score=base+speed+efficiency+bonus
  const grade=score>=9500?'S+':score>=9000?'S':score>=8000?'A':score>=6500?'B':score>=5000?'C':'D'
- const key='maze-echo-v1-'+ranked+'-'+n
+ const key='maze-echo-v1-'+(hunt||memory?mode:ranked)+'-'+n+(loops?'-loops':'')
  let record=''
  try{
   const best=Math.max(score,Number(localStorage.getItem(key)))
@@ -267,19 +501,24 @@ function finish(){
   record='Personal best on this device · '+best
  }catch{}
  layout()
- $('clock').textContent=timeLabel(seconds)+' elapsed'
+ $('clock').textContent=stopwatch(ms)
  $('message').textContent=''
  $('summary').hidden=false
- $('summary').innerHTML=`<h2>${expired?'Time’s up':'Map review'}</h2>
+ $('summary').innerHTML=`<h2>Map review</h2>
  <strong>${grade} · ${score.toLocaleString()}</strong> / 10,000
  <p>${(100*accuracy).toFixed(1)}% accuracy · ${distance.toFixed(1)} tiles traveled</p>
  <p><span>━ ${correct} correct</span> · <b style="color:#ff546f">━ ${wrong} extra</b> · <b style="color:#ffcd62">┄ ${missing} missing</b></p>
+ ${hunt?`<p>Relics · ${found.size}/3 collected · ${placed}/3 placed</p>`:''}
  <p>Map +${base} · Speed +${speed}<br>Efficiency +${efficiency} · No checks +${bonus}</p>
- <small>${record}</small>`
+ <small>${record}</small><br>
+ <button id="replay">Replay route</button> <button id="scores">Ranked times</button>`
+ $('replay').onclick=()=>replay(route)
+ $('scores').onclick=showTimes
+ if(ranked)saveTime(ms,accuracy===1)
  drawMap()
 }
 $('trail').onclick=()=>{
- if(ranked||finished)return
+ if(ranked||memory||finished)return
  showTrail=!showTrail
  $('trail').textContent=showTrail?'Hide trail':'Show trail'
  $('trail').setAttribute('aria-pressed',showTrail)
@@ -326,8 +565,8 @@ $('lock').onclick=async()=>{
 }
 document.addEventListener('pointerlockerror',lockError)
 document.addEventListener('pointerlockchange',()=>{
- drag=null;turn=0
- if(locked()&&(finished||drawing||$('setup').open))return unlock()
+ if(locked())drag=null
+ if(locked()&&(finished||drawing||document.querySelector('dialog[open]')))return unlock()
  $('lock').setAttribute('aria-pressed',locked())
  $('lock').textContent=locked()?'Esc to release':'Lock mouse (L)'
 })
@@ -335,7 +574,7 @@ document.addEventListener('mousemove',e=>{
  if(locked()&&!drawing&&!finished)rotateBy(e.movementX)
 })
 document.onkeydown=e=>{
- if($('setup').open||finished)return
+ if(document.querySelector('dialog[open]')||finished)return
  if(e.ctrlKey||e.altKey||e.metaKey)return
  const k=e.key.toLowerCase()
  if(k==='escape')return unlock()
@@ -347,41 +586,72 @@ document.onkeydown=e=>{
  if(k==='m'||k==='t'){
   if(!e.repeat)$(k==='m'?'toggle':'trail').click()
  }else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){
-  e.preventDefault();keys.add(k)
+  e.preventDefault()
+  if(!drawing&&!e.repeat)keys.add(k)
  }
 }
 document.onkeyup=e=>keys.delete(e.key.toLowerCase())
-window.onblur=()=>{unlock();keys.clear();buttons.clear();drag=null;turn=0}
+function resetInput(){
+ unlock()
+ // End every gesture before hiding its element or changing focus.
+ const ids=[...buttons.keys(),drag?.id,stroke?.pointer]
+ for(const id of ids){
+  if(id===undefined)continue
+  for(const target of [map,view,...document.querySelectorAll('[data-key]')]){
+   if(target.hasPointerCapture(id))target.releasePointerCapture(id)
+  }
+ }
+ keys.clear()
+ buttons.clear()
+ drag=null
+ stroke=null
+ hover=null
+ turn=0
+}
+window.addEventListener('pointermove',e=>{
+ if(e.buttons===0)endPointer(e)
+},true)
+window.onblur=resetInput
+document.addEventListener('visibilitychange',resetInput)
+function endPointer(e){
+ buttons.delete(e.pointerId)
+ if(drag?.id===e.pointerId)drag=null
+ if(stroke?.pointer===e.pointerId)stroke=null
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+ window.addEventListener(event,endPointer,true)
+}
 for(const b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{
+  if(e.button!==0||drawing||finished)return
   b.setPointerCapture(e.pointerId)
   buttons.set(e.pointerId,b.dataset.key)
  }
- b.onlostpointercapture= e=>buttons.delete(e.pointerId)
 }
 view.onpointerdown=e=>{
- if(locked()||e.button!==0||drag)return
+ if(locked()||e.button!==0||drawing||finished)return
+ e.preventDefault()
  view.setPointerCapture(e.pointerId)
  drag={id:e.pointerId,x:e.clientX}
 }
 view.onpointermove=e=>{
- if(drag?.id!==e.pointerId)return
+ if(locked()||drag?.id!==e.pointerId)return
+ if(!(e.buttons&1))return endPointer(e)
  rotateBy(e.clientX-drag.x)
  drag.x=e.clientX
 }
-view.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
 function frame(now){
  const dt=Math.max(0,Math.min(.05,(now-last)/1000))
  last=now
  if(!finished){
-  const elapsed=Math.floor((performance.now()-started)/1000)
-  if(ranked&&elapsed>=limit){$('setup').close();finish()}
-  else{
-   const label=timeLabel(ranked?limit-elapsed:elapsed)+(ranked?' left':' elapsed')
-   if($('clock').textContent!==label)$('clock').textContent=label
+  const elapsed=performance.now()-started
+  if(memory&&!drawing&&elapsed>=180000){
+   drawing=true;layout();render()
   }
+  const label=memory&&!drawing?timeLabel(Math.ceil((180000-elapsed)/1000))+' to study':stopwatch(elapsed)
+  if($('clock').textContent!==label)$('clock').textContent=label
  }
- if(!finished&&!drawing&&!$('setup').open&&(keys.size||buttons.size||turn)){
+ if(!finished&&!drawing&&!document.querySelector('dialog[open]')&&(keys.size||buttons.size||turn)){
   const active=new Set([...keys,...buttons.values()])
   const held=k=>active.has(k)
   angle+=turn+dt*2.3*(held('arrowright')-held('arrowleft'))
@@ -396,45 +666,59 @@ function frame(now){
   if(clearAt(nx,py))px=nx
   if(clearAt(px,ny))py=ny
   distance+=Math.hypot(px-ox,py-oy)
-  seen.add(Math.floor(px)+n*Math.floor(py))
+  const tile=Math.floor(px)+n*Math.floor(py)
+  if(distance-lastStep>.55){tone(105,.085);lastStep=distance}
+  collect(tile)
+  seen.add(tile)
+  if(tile!==route.at(-1))route.push(tile)
   render()
  }
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 function layout(){
- unlock()
- keys.clear();buttons.clear();drag=null;turn=0;stroke=null
- board.className=finished?'review':ranked?(drawing?'solo':'full'):''
- $('toggle').hidden=finished
- $('trail').hidden=finished||ranked
- $('toggle').textContent=ranked?(drawing?'Explore':'Draw map'):'Hide map'
- $('guide').textContent=finished?'Compare your drawing with the maze.':ranked&&!drawing?
+ resetInput()
+ board.className=finished?'review':ranked||memory?(drawing?'solo':'full'):''
+ $('toggle').hidden=finished||(memory&&drawing)
+ $('trail').hidden=finished||ranked||memory
+ $('toggle').textContent=memory?'Finish exploring':ranked?(drawing?'Explore':'Draw map'):'Hide map'
+ $('guide').textContent=finished?'Compare your drawing with the maze.':memory?
+  (drawing?'Draw from memory. Submit when you are ready.':'Study the maze for up to three minutes. Start at bottom column '+(Math.floor((n-1)/2)+1)+', facing north. M ends exploration permanently.'):ranked&&!drawing?
    'Start at column '+(Math.floor((n-1)/2)+1)+' on the bottom row, facing north. Press M to draw. The clock keeps running.':
   'Click or drag along edges to draw. Start on a wall to erase. '+(ranked?'M returns to exploration.':'Check gives feedback and costs the no-check bonus.')
 }
 $('toggle').onclick=()=>{
- unlock()
+ resetInput()
  if(finished)return
- if(ranked){drawing=!drawing;layout();render()}
+ if(memory){
+  if(!drawing&&confirm('End exploration and draw from memory? You cannot return.')){
+   drawing=true;layout();render()
+  }
+ }else if(ranked){drawing=!drawing;layout();render()}
  else $('toggle').textContent=board.classList.toggle('full')?'Show map':'Hide map'
 }
 function rules(){
- $('rules').textContent=$('kind').value==='Ranked'?
-  timeLabel(limits[$('size').value])+' countdown · One submission. Switch views with M. No position, compass, trail or checks.':
+ const choice=$('kind').value
+ $('shapeLabel').hidden=choice==='Ranked'
+ $('player').parentElement.hidden=choice!=='Ranked'
+ $('rules').textContent=choice==='Memory'?'Study for three minutes, then draw once from memory.':
+  choice==='Treasure Hunt'?'Find three gold relics. Select Mark treasure and tap their cells. The map counts for 70%, collecting and placing relics for 15% each.':
+  choice==='Ranked'?
+  'Stopwatch · One submission. Switch views with M. Only perfect maps qualify. '+(shared?'Your name, time, tag and route are shared. Use the same size and code to race.':'Times are stored on this device.'):
   'No time limit. Split view with optional trail and map checks.'
 }
 $('kind').onchange=$('size').onchange=rules
 $('daily').onclick=()=>{$('code').value=new Date().toISOString().slice(0,10)}
 $('fresh').onclick=()=>{
- unlock()
- keys.clear();buttons.clear();rules();$('setup').showModal()
+ resetInput()
+ rules();$('setup').showModal()
 }
 $('cancel').onclick=()=>$('setup').close()
 $('settings').onsubmit=e=>{
  e.preventDefault()
- if(!finished&&(marks.size||distance||ranked)&&!confirm('Discard the current run?'))return
- ranked=$('kind').value==='Ranked'
+ if(!finished&&(marks.size||distance||ranked||memory||pins.size)&&!confirm('Discard the current run?'))return
+ mode=$('kind').value
+ ranked=mode==='Ranked'
  $('setup').close();start()
 }
 // Cast a ray through each screen column, stepping across grid boundaries.
@@ -469,6 +753,7 @@ function render(){
  floor.addColorStop(0,'#75368e');floor.addColorStop(1,'#100e2b')
  c.fillStyle=floor;c.fillRect(0,mid,w,mid+1)
  const dx=Math.sin(angle),dy=-Math.cos(angle)
+ const depth=hunt?new Float32Array(w):null
  for(let i=0;i<w;i++){
   const slope=(i+.5-w/2)/f,rx=dx-dy*slope,ry=dy+dx*slope
   const sx=Math.sign(rx),sy=Math.sign(ry),tx=Math.abs(1/rx),ty=Math.abs(1/ry)
@@ -477,7 +762,9 @@ function render(){
   let Y=ry===0?Infinity:((ry>0?y+1:y)-py)/ry
   while(inside(a,b)){
    const vertical=X<Y,t=Math.min(X,Y),k=vertical?(sx>0?1:3):(sy>0?2:0)
-   if(walls.has(edge(a,b,k))){
+   const id=edge(a,b,k)
+   if(walls.has(id)){
+    if(depth)depth[i]=t
     const u=(vertical?py+t*ry:px+t*rx)%1
     const size=f/t,top=mid-size*.5
     const light=(vertical?23:33)+Math.min(17,t*3)
@@ -488,6 +775,17 @@ function render(){
      c.fillStyle='hsl('+(254+row*2)+' 49% '+(light-row*1.6+3*Math.sin(row*37+Math.floor(u*2+row%2*.5)*9))+'%)'
      c.fillRect(i,top+size*row/6,1,size*.16)
      c.fillStyle='#cf94ff44';c.fillRect(i,top+size*row/6,1,size*.006)
+    }
+    const color=beacons.get(id)
+    if(color){
+     const reach=.19-Math.abs(u-.5)
+     if(reach>0){
+      c.fillStyle=color
+      c.fillRect(i,mid-size*reach,1,2*size*reach)
+      if(reach>.05){
+       c.fillStyle='#31184d';c.fillRect(i,mid-size*(reach-.05),1,2*size*(reach-.05))
+      }
+     }
     }
     c.fillStyle='#ff88d9';c.fillRect(i,top,1,Math.max(1,size*.012))
     c.fillStyle='#75ebff';c.fillRect(i,top+size*.974,1,Math.max(1,size*.009))
@@ -504,6 +802,22 @@ function render(){
    if(vertical){a+=sx;X+=tx}else{b+=sy;Y+=ty}
   }
  }
+ if(hunt)for(const tile of treasures){
+  if(found.has(tile))continue
+  const a=tile%n+.5-px,b=Math.floor(tile/n)+.5-py
+  const z=a*dx+b*dy
+  if(z<=.05)continue
+  const center=w/2+f*(b*dx-a*dy)/z,r=f*.12/z
+  for(let i=Math.max(0,Math.floor(center-r));i<Math.min(w,center+r);i++){
+   if(depth[i]<=z)continue
+   const height=Math.max(0,r-Math.abs(i-center))*1.5
+   c.fillStyle=i<center?'#fff4a4':'#ffb928'
+   c.fillRect(i,mid+r-height,1,height*2)
+  }
+ }
+ const shade=c.createRadialGradient(w/2,mid,h*.15,w/2,mid,Math.hypot(w,h)/2)
+ shade.addColorStop(0,'transparent');shade.addColorStop(1,'#0c052b99')
+ c.fillStyle=shade;c.fillRect(0,0,w,h)
  c.fillStyle='white';c.fillRect(w/2-2,mid-2,4,4)
 }
 start()
