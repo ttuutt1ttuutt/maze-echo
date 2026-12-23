@@ -73,7 +73,7 @@ export function hud(game,index,duo){
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
   $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
-  $('message').textContent=!p.hp?'Signal lost · Partner still alive':status||(p.until>t?p.notice:'')
+  $('message').textContent=!p.hp?'Signal lost · Partner still alive':p.until>t?p.notice:status
   const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe')+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}

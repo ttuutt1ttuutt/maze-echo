@@ -1,0 +1,61 @@
+// Low-spec first-person view. The same simulation, input, wall tests and HUD
+// run even if the browser refuses to create a WebGL context.
+export function basic(canvas,game){
+ const view=document.createElement('canvas')
+ view.style.cssText='inset:0;width:100%;height:100%;pointer-events:none'
+ canvas.after(view)
+ const c=view.getContext('2d'),{maze,n,visible}=game
+ return (state,index,a,pitch,duo)=>{
+  const p=state.players[index],z=Math.floor(p.z),w=720,h=Math.round(w*innerHeight/innerWidth)
+  if(view.width!==w||view.height!==h){view.width=w;view.height=h}
+  const f=h*.67,mid=h/2+Math.tan(Math.max(-1.15,Math.min(1.15,pitch)))*f
+  const sin=Math.sin(a),cos=Math.cos(a),red=state.key
+  c.fillStyle=red?'#351c19':'#192421';c.fillRect(0,0,w,h)
+  c.fillStyle=red?'#46211b':'#373b34';c.fillRect(0,mid,w,h)
+  const depths=[]
+  for(let i=0;i<w;i+=2){
+   const k=(i-w/2)/f,dx=sin+k*cos,dy=-cos+k*sin
+   const sx=dx>0?1:-1,sy=dy>0?1:-1
+   let x=Math.floor(p.x),y=Math.floor(p.y),d=0,side
+   for(let j=0;j<=2*n;j++){
+    const tx=dx?(x+(sx>0)-p.x)/dx:Infinity,ty=dy?(y+(sy>0)-p.y)/dy:Infinity
+    side=tx<ty;d=Math.min(tx,ty)
+    if(maze.walls.has(maze.edge(x,y,side?(sx>0?1:3):(sy>0?2:0),z)))break
+    if(side)x+=sx;else y+=sy
+   }
+   depths[i/2]=d
+   const size=f/Math.max(.02,d),top=mid-size/2
+   const light=(side?75:65)/(1+d*.46)*(state.alarm?.78:1)
+   c.fillStyle='hsl('+(red?'8 48%':'55 10%')+' '+light+'%)'
+   c.fillRect(i,top,2,size*.51)
+   c.fillStyle='hsl('+(red?'5 50%':'164 24%')+' '+light*.54+'%)'
+   c.fillRect(i,mid,2,size*.5)
+   c.fillStyle='#151e1a';c.fillRect(i,mid+size*.13,2,size*.035)
+   const t=x+y*n+z*n*n,base=maze.shafts.has(t)?t:t-n*n
+   if(side&&maze.shafts.has(base)&&maze.eastLadders.has(base)===(sx>0)){
+    const u=Math.abs(p.y+dy*d-y-.5)
+    c.fillStyle='#dab465'
+    if(Math.abs(u-.28)<.02)c.fillRect(i,top,2,size)
+    if(u<.29)for(let j=0;j<8;j++)c.fillRect(i,top+size*(j+.5)/8,2,size*.023)
+   }
+  }
+  const objects=[...state.items,...state.enemies.filter(e=>e.hp)]
+  if(duo&&state.players[1-index].hp)objects.push(state.players[1-index])
+  const project=o=>({o,d:(o.x-p.x)*sin-(o.y-p.y)*cos,side:(o.x-p.x)*cos+(o.y-p.y)*sin})
+  for(const {o,d,side} of objects.map(project).sort((a,b)=>b.d-a.d)){
+   if(d<=.05||!visible(p,o))continue
+   const x=w/2+f*side/d,size=f/d,bottom=mid+size*.5
+   if(x<0||x>=w||depths[Math.floor(x/2)]<d-.01)continue
+   const person=o.hp||o.kind==='Witch',height=size*(person?.61:o.kind==='Main exit'?.8:.11)
+   c.fillStyle=o.color||(o.hp?'#a34e39':person?'#845c9b':'#eed594')
+   c.fillRect(x-height*.18,bottom-height,height*.36,height)
+   if(person){
+    c.fillStyle='#d2b697';c.beginPath();c.arc(x,bottom-height,height*.12,0,2*Math.PI);c.fill()
+   }
+   c.font='bold 14px monospace';c.textAlign='center';c.fillStyle='white'
+   c.shadowColor='black';c.shadowBlur=4
+   c.fillText(o.name||o.kind||(o.boss?'Vance':'Patient')+' · '+o.hp+' HP',x,bottom-height*1.16-4)
+   c.shadowBlur=0
+  }
+ }
+}

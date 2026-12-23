@@ -23,13 +23,24 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     a=pages[0]
     a.on("pageerror", lambda error:errors.append(str(error)))
     url=f"http://127.0.0.1:{server.server_port}/"
+    # A cached pre-upgrade entry point used to bind a removed slider and
+    # throw before registering Play Solo. Do not load unversioned modules.
+    a.route("**/ward/main.js",lambda route:route.abort())
+    if "--basic" in sys.argv:
+        context.add_init_script("""window.AudioContext=class {constructor(){throw Error("audio denied")}}
+            const original=HTMLCanvasElement.prototype.getContext
+            HTMLCanvasElement.prototype.getContext=function(k,...args){
+                return k.includes("webgl")?null:original.call(this,k,...args)
+            }""")
     a.goto(url)
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.00"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.00"
     assert a.input_value("#nickname")=="Alex"
     if "--relay" in sys.argv:
         a.fill("#nickname","Sam")
@@ -46,10 +57,19 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         b.click("#join")
         a.click("#enter")
     else:
+        if "--large" in sys.argv:
+            a.select_option("#size","8")
         a.click("#solo")
     for t in pages:
         t.wait_for_function("document.querySelector('#hp').textContent.includes('HP')")
         t.wait_for_selector("#paper")
+        assert t.is_hidden("#lobby")
+        assert t.inner_text("#floor").endswith("8" if "--large" in sys.argv else "5")
+        assert t.locator("#game > canvas").count()==(3 if "--basic" in sys.argv else 2)
+        before=t.evaluate("document.getElementById('plan').toDataURL()")
+        t.keyboard.down("w")
+        t.wait_for_function("before=>document.getElementById('plan').toDataURL()!==before",arg=before)
+        t.keyboard.up("w")
         assert t.locator("#zoom").count()==0
         assert "Recover books" in t.inner_text("#task")
         width=t.locator("#paper").bounding_box()["width"]

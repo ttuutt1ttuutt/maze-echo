@@ -4,7 +4,7 @@ Serve this folder over HTTP or HTTPS and open `index.html` to select a game. For
 
 ## Ward 13
 
-Open `hospital.html` on a desktop browser with WebGL. Choose a five or eight floor hospital, then **Play solo** or **Create room**. For co-op, give the room code to one guest. They select **Join** and the host selects **Enter ward**. Use HTTPS or localhost for room encryption. The host runs the simulation, so keep the host tab active. Leaving ends the session. Rooms use the public EMQX test relay and require internet access.
+Open `hospital.html` on a desktop browser. If WebGL is unavailable, a simplified first-person view loads automatically. Audio is optional. Choose a five or eight floor hospital, then **Play solo** or **Create room**. For co-op, give the room code to one guest. They select **Join** and the host selects **Enter ward**. Use HTTPS or localhost for room encryption. The host runs the simulation, so keep the host tab active. Leaving ends the session. Rooms use the public EMQX test relay and require internet access.
 
 - Set your name, shirt color, outfit and accessory in the lobby. Enter opens co-op chat and sends a message or closes the log. Escape cancels. Guest movement runs locally and replays pending steps after host updates.
 - Walk with WASD. Press L to toggle mouse lock, drag to look around or use the arrow keys. Face a ladder and hold W or look 60° up or down against it. Release W before reversing direction. Press E to interact, 1–4 or the wheel to equip, and right-click to use the selected item. Left-click also works when locked. Escape releases the pointer.
@@ -12,7 +12,7 @@ Open `hospital.html` on a desktop browser with WebGL. Choose a five or eight flo
 - Patients initially chase at 40% of walking speed. Step back during the bite wind-up or interrupt it with a melee hit. After seven seconds without damage you heal 2 HP per second. Each pair of floors has one patient, including the enhanced patient. The fifth floor in a five-floor game has its own patient.
 - Find the revolver above the first floor. Ammunition is finite. The pipe, IV stand and crowbar deal damage and stun. Taking the eye increases detection and reduces lighting. Taking the key speeds up patients and activates red guide lights. Bring its eye, three books and the blood crystal to the Witch. Unlock the ground-floor exit behind the starting position. Health and equipment are personal. The map, radar, relics and escape are shared.
 - `ward/layout.js` builds the hospital wings, cross halls and ladder shafts. Classic retains its own layout in `maze.js`. `ward/config.js` holds the tuning constants. The renderer uses locally bundled Three.js r160 and generated materials. Its license is in `vendor/three-LICENSE.txt`.
-- Run `node tests/ward.mjs` for generation, progression and combat checks and `python3 tests/hospital.py` for browser coverage. Add `--relay` to the browser test to check two-player startup with a local MQTT WebSocket listener on port 18764.
+- Run `node tests/ward.mjs` for generation, progression and combat checks and `python3 tests/hospital.py` for browser coverage. Add `--large` to test eight floors or `--basic` to disable WebGL and audio. Add `--relay` to the browser test to check two-player startup with a local MQTT WebSocket listener on port 18764.
 
 ## Classic
 

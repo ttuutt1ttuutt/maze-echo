@@ -1,5 +1,5 @@
 import {createWard,dist} from './game.js'
-import {renderer} from './scene.js'
+import {basic} from './basic.js'
 import {hud} from './hud.js'
 import {connect,newCode} from './room.js'
 import {motion} from './motion.js'
@@ -37,14 +37,29 @@ resize()
 function notify(text,ms=3000){
  $('status').textContent=text;status=text;until=performance.now()+ms
 }
+// Audio is optional, including on browsers that deny AudioContext creation.
 function enableSound(){
- if(!sound&&window.AudioContext)sound=audio()
+ try{
+  if(!sound&&window.AudioContext)sound=audio()
+ }catch(error){console.warn('Starting without sound',error)}
 }
+let renderer,usingBasic=false
+function useBasic(error){
+ if(usingBasic)return
+ usingBasic=true
+ console.warn('Using reduced graphics',error)
+ render=basic(canvas,game)
+ notify('Reduced graphics · L mouse lock · H field notes')
+}
+canvas.addEventListener('webglcontextlost',()=>{if(active)useBasic('Graphics context lost')})
 function start(){
  if(active)return
  try{
   game=createWard(code,n)
-  render=renderer(canvas,game,code)
+  try{
+   if(!renderer||!canvas.getContext('webgl2')&&!canvas.getContext('webgl'))useBasic('WebGL unavailable')
+   else render=renderer(canvas,game,code)
+  }catch(error){useBasic(error)}
   display=hud(game,host?0:1,duo)
   Object.assign(game.state.players[host?0:1],profile)
   if(duo){
@@ -55,12 +70,13 @@ function start(){
    log.line(partner.name+(host?'':' (host)')+' joined the ward')
   }
  }catch(e){
-  console.error(e);notify('Unable to load the ward. Enable WebGL and reload.');return
+  console.error(e);notify('Could not prepare this ward. Please try again.');return
  }
  active=true
  last=0
  $('lobby').hidden=true;$('game').hidden=false
- status='L mouse lock · H field notes';until=performance.now()+4500
+ if(!usingBasic)status='L mouse lock · H field notes'
+ until=performance.now()+4500
  requestAnimationFrame(frame)
 }
 function packet(d){
@@ -110,10 +126,21 @@ async function lobby(create){
  }catch{notify('Relay unavailable. Reload to try solo play.')}
 }
 $('code').value=location.hash.slice(1,11)
-$('solo').onclick=()=>{host=true;duo=false;identity();enableSound();code=newCode();n=Number($('size').value);start()}
+$('solo').onclick=()=>{
+ if(active||$('solo').disabled)return
+ host=true;duo=false;identity();enableSound()
+ code=newCode();n=Number($('size').value)
+ $('solo').textContent='Entering…'
+ for(const id of ['solo','host','join'])$(id).disabled=true
+ // Paint the loading state before building the floor geometry.
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  start()
+  if(!active)ready()
+ }))
+}
 $('host').onclick=()=>lobby(true)
 $('enter').onclick=start
-$('joinForm').onsubmit=e=>{e.preventDefault();lobby(false)}
+$('joinForm').onsubmit=e=>{e.preventDefault();if(!$('join').disabled)lobby(false)}
 $('copy').onclick=async()=>{
  const url=location.href.split('#')[0]+'#'+code
  try{await navigator.clipboard.writeText(url);notify('Room link copied')}
@@ -218,8 +245,32 @@ function frame(now){
  }
  sound?.vitals(p.hp,s.key)
  previous={...p}
- render(s,index,local.a,local.pitch,duo)
+ try{render(s,index,local.a,local.pitch,duo)}
+ catch(error){
+  if(usingBasic)throw error
+  useBasic(error)
+  render(s,index,local.a,local.pitch,duo)
+ }
  display(p,local.slot,until>now?status:'')
  if(!s.end)requestAnimationFrame(frame)
  else if(room)setTimeout(()=>room.stop(),1500)
 }
+
+// A failed or slow download of the optional 3D engine must not strand the lobby.
+function ready(){
+ $('solo').textContent='Play solo'
+ for(const id of ['solo','host','join'])$(id).disabled=false
+}
+let waitingForEngine=true
+function engineReady(){
+ if(!waitingForEngine)return
+ waitingForEngine=false
+ ready()
+}
+const loadTimer=setTimeout(engineReady,5000)
+import('./scene.js').then(module=>{renderer=module.renderer})
+ .catch(error=>console.warn('3D engine unavailable',error))
+ .finally(()=>{
+  clearTimeout(loadTimer)
+  engineReady()
+ })
