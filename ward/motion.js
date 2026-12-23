@@ -28,7 +28,7 @@ export function motion(game){
    if(!i||i.seq!==ack+1)continue
    if(![i.a,i.pitch,i.f,i.r,i.dt].every(Number.isFinite)||Math.abs(i.pitch)>Math.PI/2||
      Math.abs(i.f)>1||Math.abs(i.r)>1||i.dt<=0||i.dt>.04||i.dt>budget||
-     ![0,1,2,3].includes(i.slot)||!Number.isSafeInteger(i.pick)||!Number.isSafeInteger(i.use))break
+     ![0,1,2,3].includes(i.slot)||!Number.isSafeInteger(i.pick)||!Number.isSafeInteger(i.use)||!Number.isSafeInteger(i.drop??0))break
    game.move(player(),i,i.dt)
    budget-=i.dt;ack=i.seq
   }

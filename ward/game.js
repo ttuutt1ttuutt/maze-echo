@@ -48,6 +48,17 @@ export function createWard(code,n){
   return next.find(k=>fromExit[k]===fromExit[t]-1)
  })
  const landings=new Set([...shafts,...Array.from(shafts,t=>t+area)])
+ const anchors=new Map()
+ for(const t of all){
+  const c=center(t)
+  // Prefer a side wall. Do not occupy either end of a ladder or a fixture bay.
+  if(landings.has(t))continue
+  for(const k of [1,3,0,2]){
+   if(!walls.has(edge(Math.floor(c.x),Math.floor(c.y),k,floor(c))))continue
+   if(k===1&&c.x===n-.5||k===3&&c.x===.5)continue
+   anchors.set(t,k);break
+  }
+ }
  const available=all.filter(t=>!landings.has(t)&&fromExit[t]>0)
  const on=z=>available.filter(t=>Math.floor(t/area)===z)
  const gap=fromExit.slice(),items=[],enemies=[]
@@ -57,10 +68,15 @@ export function createWard(code,n){
    if(required)throw Error('Insufficient space for '+kind)
    return
   }
-  const t=allowed.map(i=>[i,score(i)]).sort((a,b)=>b[1]-a[1])[0][0]
+  const anchored=allowed.filter(t=>anchors.has(t))
+  const t=(anchored.length?anchored:allowed).map(i=>[i,score(i)]).sort((a,b)=>b[1]-a[1])[0][0]
   const d=distances(t)
   for(const i of all)gap[i]=Math.min(gap[i],d[i])
-  items.push({...center(t),kind,id:kind+'-'+t})
+  const pos=center(t),side=anchors.get(t)
+  if(side!==undefined&&kind!=='Witch'){
+   pos.x+=dirs[side][0]*.21;pos.y+=dirs[side][1]*.21
+  }
+  items.push({...pos,kind,id:kind+'-'+t})
   return t
  }
  const dead=t=>neighbors[t].length===1?1:0
@@ -89,39 +105,74 @@ export function createWard(code,n){
   if(o.kind==='Revolver')o.rounds=roll(R.pistolRounds)
   if(o.kind==='Ammunition')o.rounds=roll(R.boxRounds)
  }
+ // Shelves are fixed landmarks. Their contents and search state are shared.
+ const shelves=[]
+ for(let z=0;z<n;z++){
+  const candidates=items.filter(o=>floor(o)===z&&o.kind!=='Witch'&&anchors.has(tile(o)))
+  const hidden=candidates.find(o=>relics.includes(o.kind))||candidates.find(o=>o.kind==='Bandage'||o.kind==='Ammunition')
+  const t=hidden?tile(hidden):on(z).find(t=>anchors.has(t)&&gap[t]>0)
+  if(t===undefined)continue
+  const side=anchors.get(t),pos=center(t),id='cabinet-'+t
+  pos.x+=dirs[side][0]*.39;pos.y+=dirs[side][1]*.39
+  shelves.push({...pos,side,id,kind:'Shelf'})
+  if(hidden)hidden.shelf=id
+ }
+ for(const room of maze.rooms){
+  if(!['STORAGE','MORGUE','SUPPLY','ISOLATION','RECOVERY','PHARMACY'].includes(room.name))continue
+  const y=room.y===1?1.5:room.y===n-1?n-1.5:room.y
+  const shelf={kind:'Shelf',x:room.right?n-.11:.11,y,z:room.z+.5,side:room.right?1:3}
+  shelf.id='storage-'+tile(shelf)
+  const supply=items.find(o=>floor(o)===room.z&&!o.shelf&&o.kind==='Bandage')
+  if(supply)supply.shelf=shelf.id
+  shelves.push(shelf)
+ }
+ const reserved=new Set(shelves.map(tile))
+ const roomWall=t=>anchors.has(t)&&!reserved.has(t)&&gap[t]>0
  const beds=[]
  function spawn(t,boss){
-  const pos=center(t)
+  const side=anchors.get(t),pos=center(t)
+  pos.x+=dirs[side][0]*.265;pos.y+=dirs[side][1]*.265
   const health=roll(boss?R.enhancedHits:R.ordinaryHits)
-  beds.push(pos)
-  enemies.push({...pos,boss,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:0})
+  beds.push({...pos,side})
+  enemies.push({...pos,boss,crawl:!boss&&enemies.length%2===1,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:(side+1)*Math.PI/2})
  }
  // Keep the carrier above the first weapon cache and off all ladder cells.
- const bossTile=upper.filter(t=>gap[t]>0&&t>=2*area).sort((a,b)=>gap[b]-gap[a])[0]
+ const bossTile=upper.filter(t=>roomWall(t)&&t>=2*area).sort((a,b)=>gap[b]-gap[a])[0]
  spawn(bossTile,true)
  // The carrier occupies its pair's slot. An odd final floor gets its own slot.
  for(let z=0;z<n;z+=R.floorsPerMonster){
   const end=Math.min(n,z+R.floorsPerMonster)
   if(bossTile>=z*area&&bossTile<end*area)continue
-  const pool=available.filter(t=>t>=z*area&&t<end*area&&gap[t]>0&&fromExit[t]>3)
+  const pool=available.filter(t=>t>=z*area&&t<end*area&&roomWall(t)&&fromExit[t]>3)
+  if(!pool.length)pool.push(...available.filter(t=>t>=z*area&&t<end*area&&roomWall(t)))
   spawn(pool[Math.floor(rand()*pool.length)],false)
  }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
- const player=()=>({...start,a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
- const state={players:[player(),player()],time:0,enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
- const tell=(p,text)=>{p.notice=text;p.until=state.time+3}
+ const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
+ const state={players:[player(),player()],time:0,searched:[],enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
+ const tell=(p,text,error=false)=>{
+  p.notice=text;p.until=state.time+3;p.error=error;p.event=(p.event||0)+1
+  p.history=[...(p.history||[]),{i:p.event,text,error}].slice(-6)
+ }
  function aimed(p,o,meters,cone){
   const d=dist(p,o)
-  const target=o.kind==='Main exit'||o.kind==='Witch'||!o.kind?0:-.44
+  const target=o.kind==='Shelf'||o.kind==='Main exit'||o.kind==='Witch'||!o.kind?0:-.44
   const dot=(facing(p,o)*Math.cos(p.pitch)+target*Math.sin(p.pitch))/Math.hypot(d,target)
   return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19||target<0&&d<.57&&facing(p,o)>d*.7&&p.pitch<.25)
  }
  function focus(p){
-  return state.items.filter(o=>aimed(p,o,R.reach,.79)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+  const near=o=>aimed(p,o,R.reach,.79)
+  return state.items.filter(o=>!o.shelf&&!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+   ||shelves.find(o=>!state.searched.includes(o.id)&&near(o))
  }
  function interact(p){
-  const o=focus(p)
+  let o=focus(p)
   if(!o)return
+  if(o.kind==='Shelf'){
+   const shelf=o
+   o=state.items.find(item=>item.shelf===shelf.id)
+   if(!o){state.searched.push(shelf.id);return tell(p,'Searched shelf · empty')}
+  }
   const k=o.kind
   if(k==='Main exit'){
    if(state.key)state.end='Escaped'
@@ -134,6 +185,9 @@ export function createWard(code,n){
    else{state.books=[];state.key=true;tell(p,'Master Ward Key · Return to the exit on floor 1')}
    return
   }
+  if(tools.includes(k)&&p.pipe||k==='Revolver'&&p.gun||k==='Bandage'&&p.wraps>=3)
+   return tell(p,'Inventory full · Select the occupied slot and press Q to drop',true)
+  if(o.shelf)state.searched.push(o.shelf)
   if(relics.includes(k))state.books.push(k)
   if(k==='Hospital map')state.map=true
   if(k==='Radar')state.radar=true
@@ -148,7 +202,41 @@ export function createWard(code,n){
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
-  tell(p,k+(k==='Hospital map'?' · All floors revealed':''))
+  tell(p,'Picked up '+k+(o.shelf?' from shelf':'')+(k==='Hospital map'?' · Floor hints unlocked':''))
+ }
+ let dropId=0
+ function drop(p){
+  let kind,rounds
+  if(p.slot===0&&p.gun){kind='Revolver';rounds=p.ammo;p.gun=false;p.ammo=0}
+  else if(p.slot===1&&p.pipe){kind=p.tool||'Medical pipe';p.pipe=false;p.tool=null}
+  else if(p.slot===2&&p.wraps){kind='Bandage';p.wraps--}
+  else return tell(p,'Nothing equipped to drop',true)
+  const speed=1.85*Math.cos(p.pitch)
+  state.items.push({kind,rounds,id:'drop-'+(++dropId),x:p.x,y:p.y,z:p.z,height:.39,
+   flight:{x:speed*Math.sin(p.a),y:-speed*Math.cos(p.a),v:.45+Math.sin(p.pitch)}})
+  tell(p,'Dropped '+kind)
+ }
+ function advanceDrops(dt){
+  for(const o of state.items){
+   const v=o.flight
+   if(!v)continue
+   for(const k of ['x','y']){
+    const next={...o,[k]:o[k]+v[k]*dt}
+    if(maze.clearAt(next.x,next.y,floor(o)))o[k]=next[k]
+    else v[k]*=-.36
+   }
+   o.height+=dt*(v.v-=4.8*dt)
+   if(o.height<=0){
+    o.height=0
+    if(landings.has(tile(o))){
+     const base=shafts.has(tile(o))?tile(o):tile(o)-area
+     const middle=Math.floor(o.x)+.5
+     o.x=eastLadders.has(base)?Math.min(middle,o.x):Math.max(middle,o.x)
+    }
+    if(Math.abs(v.v)<.55)delete o.flight
+    else{v.v*=-.26;v.x*=.4;v.y*=.4}
+   }
+  }
  }
  function use(p){
   const now=state.time
@@ -162,8 +250,7 @@ export function createWard(code,n){
    if(!p.ammo)return tell(p,'Empty chamber')
    p.ammo--;p.shot=now+R.shotDelay
   }else if(p.slot===1&&p.pipe){
-   if(p.swing>now)return
-   p.swing=now+R.pipeDelay
+   p.swing=now+R.swingTime
   }else return tell(p,'Equip a collected item')
   const e=state.enemies.filter(e=>e.hp>0&&aimed(p,e,fire?18:2,fire?.982:.68)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
   if(!e)return
@@ -171,11 +258,12 @@ export function createWard(code,n){
   e.flash=now+.16
   if(!fire){e.stun=now+R.stun;e.bite=0;e.mode='stunned'}
   e.hp-=R.shotDamage
+  if(e.hp<=0){e.hp=0;e.died=now;e.mode='dead';e.bite=0}
   if(e.hp<=0&&e.boss)state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})
  }
  function move(p,input,dt,predict=false){
   if(!p.hp)return
-  p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
+  p.running=input.run===true;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!p.climb){
    const t=tile(p),up=shafts.has(t),base=up?t:t-area,dir=up?1:-1
    const side=eastLadders.has(base)?1:-1
@@ -192,13 +280,22 @@ export function createWard(code,n){
    if(c.t===1){p.climb=null;p.landed=true}
    return
   }
-  const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed/Math.max(1,Math.hypot(input.f,input.r))
+  const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed*(input.run===true?1.4:1)/Math.max(1,Math.hypot(input.f,input.r))
   const x=p.x+(s*input.f+c*input.r)*step,y=p.y+(-c*input.f+s*input.r)*step
   if(maze.clearAt(x,p.y,floor(p)))p.x=x
   if(maze.clearAt(p.x,y,floor(p)))p.y=y
   if(predict)return
+  if(p.trail.at(-1)!==tile(p)){
+   p.trail.push(tile(p))
+   if(p.trail.length>16)p.trail.shift()
+  }
+  if(input.drop!==p.drop){p.drop=input.drop;if(p.drop)drop(p)}
   if(input.pick!==p.pick){p.pick=input.pick;if(p.pick){interact(p);p.equipped=p.slot}}
-  if(input.use!==p.use){p.use=input.use;if(p.use)use(p)}
+  if(input.use!==p.use){
+   const presses=Math.min(8,input.use-(p.use||0))
+   p.use=input.use
+   for(let i=0;i<presses;i++)use(p)
+  }
  }
  const paths=new WeakMap()
  function tick(dt,inputs){
@@ -206,12 +303,16 @@ export function createWard(code,n){
   dt=Math.min(.05,dt);state.time+=dt
   const now=state.time
   inputs.forEach((input,i)=>{if(input)move(state.players[i],input,dt)})
+  advanceDrops(dt)
   const alive=state.players.slice(0,inputs.length).filter(p=>p.hp)
   if(!alive.length){state.end='Signal lost';return}
   if(inputs.length===2&&alive.length===1){
    const fallen=state.players.find(p=>!p.hp),survivor=alive[0]
-   survivor.ammo+=fallen.ammo;fallen.ammo=0
-   survivor.tool ||= fallen.tool;survivor.gun ||= fallen.gun;survivor.pipe ||= fallen.pipe
+   if(!fallen.transferred){
+    fallen.transferred=true
+    survivor.ammo+=fallen.ammo;fallen.ammo=0
+    survivor.tool ||= fallen.tool;survivor.gun ||= fallen.gun;survivor.pipe ||= fallen.pipe
+   }
   }
   for(const p of alive)if(p.hp<100&&now-p.hit>=R.regenDelay-.45)
    p.hp=Math.min(100,p.hp+dt*R.regenRate)
@@ -229,7 +330,7 @@ export function createWard(code,n){
    const nearby=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])
    const target=nearby[0]
    if(!e.awake){
-    if(nearby.some(v=>(dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||aimed(v.p,e,R.beamRange*sense,.965)))e.awake=now
+    if(nearby.some(v=>(dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965)))e.awake=now
     else continue
    }
    if(now-e.awake<R.wakeTime){e.mode='waking';continue}
@@ -262,11 +363,17 @@ export function createWard(code,n){
     }
     p=center(e.waypoint);d=distances(e.waypoint,false)
    }
-   // Follow cell centres when turning. Validate both axes even on a direct chase.
-   const next=neighbors[t].find(k=>d[k]===d[t]-1)
-   let goal=t===tile(p)?p:center(next)
-   const mid=center(t)
-   if(t!==tile(p)&&Math.abs(goal.x-e.x)>.01&&Math.abs(goal.y-e.y)>.01)goal=mid
+   // Take a direct path if the entire body clears the walls. Use the
+   // floor graph only to find a waypoint around an obstructed corner.
+   let goal=p
+   const samples=Math.ceil(dist(e,p)/.09)
+   for(let j=1;j<=samples;j++){
+    if(maze.clearAt(e.x+(p.x-e.x)*j/samples,e.y+(p.y-e.y)*j/samples,floor(e)))continue
+    const next=neighbors[t].find(k=>d[k]===d[t]-1)
+    goal=center(next??t)
+    if(Math.abs(e.x-goal.x)>.29&&Math.abs(e.y-goal.y)>.29)goal=center(t)
+    break
+   }
    const len=dist(e,goal)||1,speed=Math.min(1,dt*R.speed*R.pursuit*(chase?1:.65)*(state.key?1.35:1)/len)
    e.a=Math.atan2(goal.x-e.x,e.y-goal.y)
    const x=e.x+(goal.x-e.x)*speed,y=e.y+(goal.y-e.y)*speed
@@ -274,5 +381,5 @@ export function createWard(code,n){
    if(maze.clearAt(e.x,y,floor(e)))e.y=y
   }
  }
- return {n,maze,state,beds,exitStep,tick,move,focus,tile,neighbors,visible,center}
+ return {n,maze,state,beds,shelves,exitStep,tick,move,focus,tile,neighbors,visible,center}
 }

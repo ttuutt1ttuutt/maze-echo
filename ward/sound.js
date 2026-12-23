@@ -31,6 +31,9 @@ export function audio(){
   shot(){sound(4500,1,.3,0,true);sound(90,1,.49)},
   heal(){sound(550,.24,.3);sound(825,.2,.4,.1)},
   swipe(){sound(990,.48,.38,0,true)},
+  cut(){sound(77,.62,.55);sound(600,.4,.34,0,true)},
+  click(){sound(2800,.25,.09,0,true)},
+  scare(){sound(1400,.38,.32,0,true);sound(84,.5,.6)},
   growl(){sound(48,.43,1.6);sound(210,.63,1.5,.15,true)}
  }
 }

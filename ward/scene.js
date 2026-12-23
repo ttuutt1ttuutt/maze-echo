@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.js'
 import {relics,rules as R} from './config.js'
-import {floor,dist} from './game.js'
+import {floor,dist,facing} from './game.js'
 
 // World axes are east, elevation, south. A cell is three metres across.
 const pi=Math.PI,box=new T.BoxGeometry(),ball=new T.SphereGeometry(1,16,12)
@@ -359,7 +359,7 @@ function survivor(scene){
   body.position.y=Math.abs(stride)*.009+Math.sin(time*3)*.002
   head.rotation.x=q.pitch*.65
   const recoil=Math.max(0,q.shot-time-R.shotDelay+.18)
-  const swing=Math.max(0,q.swing-time-R.pipeDelay+.43)
+  const swing=Math.max(0,q.swing-time-R.swingTime+.43)
   const aim=slot===0?q.pitch*.65+recoil:slot===1?swing*2:-.3
   for(const {side,thigh,shin,upper,fore} of limbs){
    thigh.rotation.x=.48*side*stride
@@ -396,7 +396,31 @@ function batch(root){
   root.add(m)
  }
 }
-export function renderer(canvas,game,code){
+function broadcast(){
+ const image=paint(256,160,(c,w,h)=>{
+  const rand=randomizer('last broadcast')
+  c.fillStyle='#050309';c.fillRect(0,0,w,h)
+  const oval=(x,y,a,b,color)=>{
+   c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,2*pi);c.fill()
+  }
+  const skin=c.createRadialGradient(128,70,8,128,70,100)
+  skin.addColorStop(0,'#fff6d5');skin.addColorStop(.62,'#897c65');skin.addColorStop(1,'#110f18')
+  oval(128,57,85,122,skin);oval(128,139,32,47,'#18050b')
+  oval(128,140,25,41,'#050206')
+  for(const x of [86,170]){
+   oval(x,42,32,24,'#1a1116');oval(x,44,25,19,'#050409')
+   oval(x,44,8,8,'#fff5df');oval(x,44,3,6,'#b70903')
+   for(let i=0;i<10;i++)streak(c,x-18+rand()*36,58,2,rand()*80,'#2c070a')
+  }
+  for(let i=0;i<4000;i++){
+   c.fillStyle=rand()<.5?'#ffffff26':'#00000048'
+   c.fillRect(rand()*w,rand()*h,rand()*7,1)
+  }
+  for(let i=0;i<h;i+=3){c.fillStyle='#0004';c.fillRect(0,i,w,1)}
+ })
+ return new T.MeshBasicMaterial({map:image})
+}
+export function renderer(canvas,game,code,scare=()=>{}){
  const r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
  // Split red and blue slightly at the edges of the tape.
  const tape=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace})
@@ -433,17 +457,39 @@ export function renderer(canvas,game,code){
  const ambient=new T.HemisphereLight(0xb4d2ec,0x625445,.48)
  const lights=Array.from({length:3},()=>new T.PointLight(0xffe7bb,1,2.4,1.7))
  scene.add(ambient,...lights)
- const fixtures=[]
+ const fixtures=[],screens=[],cabinets=[],face=broadcast()
+ const freeBay=(x,y,z)=>{
+  const t=x+y*n+z*n*n
+  return !maze.shafts.has(t)&&!maze.shafts.has(t-n*n)
+ }
+ const shelfLabel=sign('SEARCH','#ffeac1','#593b20')
+ const shelfLight=lit(0xfcbf64)
+ const torchBody=group(camera)
+ const tube=mesh(torchBody,new T.CylinderGeometry(.022,.019,.145,20),black,0,0,0,1,1,1)
+ tube.rotation.x=pi/2
+ for(const offset of [-.06,-.05,-.04,.01,.02]){
+  mesh(torchBody,new T.CylinderGeometry(offset<0?.031:.023,offset<0?.031:.023,.009,20),steel,0,0,offset,1,1,1).rotation.x=pi/2
+ }
+ oval(torchBody,0x966548,0,-.017,.03,.033,.026,.04)
+ oval(torchBody,fabric(0x415d56),-.027,-.066,.08,.043,.068,.065)
+
  const shaftSign=sign('SHAFT'),layers=[]
- for(let z=0;z<n;z++){
+ function buildFloor(z){
+  const rand=randomizer(code+'#floor'+z)
   const level=new T.Group()
+  const dynamic=group(scene)
+
   for(const id of maze.walls){
    const [x,y,v,f]=id.split(',').map(Number)
    if(z!==f)continue
    const side=group(level,x+(1-v)*.5,z+.5,y+v*.5)
    side.rotation.y=v?pi/2:0
-   block(side,textures[Math.floor(rand()*4)],0,0,0,1.002,1,.07)
+   block(side,textures[Math.floor(rand()*4)],0,0,0,1,.97,.07)
    for(const s of [-1,1]){
+    const sx=v?x+(s<0?-1:0):x,sy=v?y:y+(s<0?-1:0)
+    if(sx<0||sy<0||sx>=n||sy>=n||!freeBay(sx,sy,z))continue
+    const mounted=game.shelves.some(o=>floor(o)===z&&Math.floor(o.x)===sx&&Math.floor(o.y)===sy&&maze.edge(sx,sy,o.side,z)===id)
+    if(mounted)continue
     block(side,0x403b30,0,-.135,.044*s,1,.032,.024)
     block(side,rust,0,.435,.06*s,1,.023,.025)
     if(rand()<.14){
@@ -455,7 +501,8 @@ export function renderer(canvas,game,code){
   for(const room of maze.rooms.filter(o=>o.z===z)){
    // Fixtures stay within the outside wall's collision margin. Leave
    // the corners clear for the ladder shafts on both adjoining floors.
-   const bay=group(level,room.right?n-.042:.042,z,room.y)
+   const by=room.y===1?1.5:room.y===n-1?n-1.5:room.y
+   const bay=group(level,room.right?n-.042:.042,z,by)
    bay.rotation.y=room.right?-pi/2:pi/2
    if(room.name==='RECEPTION'||room.name==='TRIAGE'){
     block(bay,0x463b30,0,.313,0,.91,.03,.25)
@@ -466,6 +513,11 @@ export function renderer(canvas,game,code){
    }else if(room.name==='THEATRE'||room.name==='ICU'||room.name.startsWith('WARD')){
     block(bay,steel,0,.597,.04,.33,.25,.072)
     block(bay,black,0,.6,.08,.29,.19,.014)
+    const tv=group(dynamic,bay.position.x,z,by)
+    tv.rotation.y=bay.rotation.y
+    const picture=block(tv,face,0,.6,.099,.29,.19,.002)
+    picture.visible=false
+    screens.push({picture,x:room.right?n-.15:.15,y:by,z:z+.5,armed:true,until:0,rand:randomizer(code+z+room.name)})
     for(let j=-6;j<=6;j++){
      block(bay,lamp,j*.019,.604,.09,.02,j===0?.11:Math.abs(j)===1?.036:.004,.002)
     }
@@ -473,22 +525,29 @@ export function renderer(canvas,game,code){
      block(bay,bone,.244*side,.51,.048,.06,.161,.035)
      block(bay,steel,.244*side,.386,.048,.007,.09,.009)
     }
-   }else{
-    for(const x of [-.22,.22])for(const y of [.16,.442,.724]){
-     block(bay,steel,x,y,.038,.416,.263,.063)
-     block(bay,rust,x,y,.084,.132,.018,.028)
-     block(bay,bone,x+.13,y+.078,.073,.087,.045,.008)
-    }
    }
    const plate=group(level,room.wall+(room.right?-.045:.045),z+.64,room.signY+.5)
    plate.rotation.y=room.right?-pi/2:pi/2
    block(plate,sign(room.name),0,0,0,.58,.133,.012)
    block(plate,alarmLamp,0,.134,0,.11,.038,.04)
   }
+  for(const shelf of game.shelves.filter(o=>floor(o)===z)){
+   const rack=group(level,shelf.x,z,shelf.y)
+   rack.rotation.y=-shelf.side*pi/2
+   block(rack,0x412d21,0,.37,-.049,.55,.74,.026)
+   for(const x of [-.26,.26])block(rack,rust,x,.37,0,.023,.74,.119)
+   for(const h of [.06,.25,.44,.63,.74])block(rack,steel,0,h,0,.55,.018,.12)
+   for(let j=0;j<5;j++)block(rack,j%2?0x6f5841:0x9f926c,-.18+j*.09,.32,0,.076,.127,.071)
+   const indicator=group(dynamic,shelf.x,z,shelf.y)
+   indicator.rotation.y=rack.rotation.y
+   block(indicator,shelfLight,0,.65,.047,.46,.013,.027)
+   block(indicator,shelfLabel,0,.53,.065,.34,.083,.012)
+   cabinets.push({indicator,id:shelf.id})
+  }
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
    const t=x+y*n+z*n*n,g=group(level,x+.5,z,y+.5)
    const up=maze.shafts.has(t),down=maze.shafts.has(t-n*n)
-   for(const [open,h,mat,base] of [[down,-.012,tiles,t-n*n],[up,1.012,ceiling,t]]){
+   for(const [open,h,mat,base] of [[down,-.012,tiles,t-n*n],[up,.962,ceiling,t]]){
     if(!open)block(g,mat,0,h,0,1,.024,1)
     else{
      const s=maze.eastLadders.has(base)?1:-1
@@ -505,15 +564,19 @@ export function renderer(canvas,game,code){
    }
    if(!up&&((x+y+z)%3===0||x===Math.floor(n/2)&&y%2===n%2)){
     fixtures.push({x:x+.5,y:y+.5,z:z+.5})
-    block(g,black,0,.977,0,.31,.045,.69)
-    for(const i of [-1,1])block(g,lamp,i*.066,.947,0,.044,.023,.59)
+    block(g,black,0,.934,0,.31,.045,.69)
+    for(const i of [-1,1])block(g,lamp,i*.066,.904,0,.044,.023,.59)
    }
-   for(let i=0;i<3;i++)if(!down&&rand()<.33){
+   for(let i=0;i<3;i++)if(!up&&!down&&rand()<.33){
     block(g,i?0x594e3f:0x988e72,rand()*.7-.35,.002+i*.001,rand()*.7-.35,.088,.002,.12).rotation.y=rand()*pi
    }
   }
-  beds.filter(b=>floor(b)===z).forEach(b=>bed(group(level,b.x,z,b.y)))
-  batch(level);scene.add(level);layers.push(level)
+  for(const b of beds.filter(b=>floor(b)===z)){
+   const frame=group(level,b.x,z,b.y)
+   frame.rotation.y=-(b.side+1)*pi/2
+   bed(frame)
+  }
+  batch(level);level.add(dynamic);scene.add(level);layers[z]=level
  }
  // Reuse a short run of recessed guide lights on the route to the exit.
  const exitLights=Array.from({length:7},()=>{
@@ -557,16 +620,48 @@ export function renderer(canvas,game,code){
   if(moving)pace+=dist(lastPos,p)*12
   lastPos={x:p.x,y:p.y}
   const breathe=Math.sin(performance.now()*.0017)*.002
-  const bob=moving?Math.sin(pace)*.009:0
-  camera.position.set(p.x,p.z+breathe+bob,p.y);camera.rotation.set(pitch,-a,0,'YXZ')
+  const run=p.running?1.45:1
+  const bob=moving?Math.sin(pace)*.017*run:0,sway=moving?Math.sin(pace*.5)*.014*run:0
+  camera.position.set(p.x,p.z+breathe+bob,p.y);camera.rotation.set(pitch+bob*.25,-a,sway,'YXZ')
+  const on=time<15,draw=Math.min(1,Math.max(0,(time-15.36)/.96))
+  const beam=Math.min(1,Math.max(0,(time-16.32)*9))
+  torchBody.visible=draw>0
+  torchBody.position.set(-.157+sway*.35,-.354+.2*draw+bob,-.293)
+  torchBody.rotation.set(-.88*(1-draw)+.19,-.23,.14+sway)
   torch.position.copy(camera.position);bounce.position.copy(camera.position)
-  torch.target.position.copy(camera.position).add(camera.getWorldDirection(new T.Vector3()))
+  const direction=camera.getWorldDirection(new T.Vector3())
+  direction.y+=breathe*2+bob-.16*(1-beam)
+  torch.target.position.copy(camera.position).add(direction)
   const flash=p.shot-time>R.shotDelay-.085
+  const pulse=.12+.88*Math.pow(Math.max(0,Math.sin(time*4.2)),3)
   const flicker=Math.sin(time*(state.alarm?5.8:1.6))>.91&&Math.sin(time*53)>.08
-  const power=flicker?.22:1
-  ambient.intensity=state.alarm?.25:.48
-  lamp.color.set(state.key?0x994335:0xc4d6c8).multiplyScalar(power)
-  alarmLamp.color.set(state.key?0xff321e:0x38251e)
+  const power=state.key?pulse:on?(flicker?.28:1):0
+  ambient.intensity=(on?.73:.037)*(state.alarm?.55:1)
+  scene.fog.color.set(on?0x1b2824:0x040607)
+  scene.background.copy(scene.fog.color)
+  lamp.color.set(state.key?0xff4027:0xe3efdd).multiplyScalar(power)
+  alarmLamp.color.set(state.key?0xff321e:0x38251e).multiplyScalar(state.key?pulse:power)
+  if(!layers[z])buildFloor(z)
+  const adjacent=new Set()
+  for(const shaft of maze.shafts){
+   const cell=game.center(shaft),base=floor(cell)
+   if((base===z||base+1===z)&&dist(cell,p)<1.55){
+    const other=base===z?z+1:z-1
+    adjacent.add(other)
+    if(!layers[other])buildFloor(other)
+   }
+  }
+  for(const rack of cabinets)rack.indicator.visible=!state.searched.includes(rack.id)
+  for(const tv of screens){
+   if(floor(tv)!==z)continue
+   const d=dist(tv,p)
+   if(d>1.7)tv.armed=true
+   if(tv.armed&&moving&&d<1.32&&game.visible(p,tv)&&facing(p,tv)>0){
+    tv.armed=false
+    if(tv.rand()<.36){tv.until=time+.68;scare()}
+   }
+   tv.picture.visible=time<tv.until
+  }
   let step=game.tile(p)
   for(const guide of exitLights){
    guide.visible=false
@@ -587,20 +682,26 @@ export function renderer(canvas,game,code){
    light.color.set(state.key?0xff331e:i?0xffe0ae:0xd0ebe4)
    if(point)light.position.set(point.x,z+.86,point.y)
   })
-  torch.intensity=flash?24:2.65
-  bounce.intensity=flash?2:.53
-  const nearShaft=Array.from(maze.shafts).some(t=>Math.abs(floor(game.center(t))-z)<=1&&dist(game.center(t),p)<2.5)
-  layers.forEach((g,i)=>g.visible=i===z||nearShaft&&Math.abs(i-z)===1)
-  for(const g of models.values())g.visible=false
+  torch.intensity=flash?24:beam*4.1
+  bounce.intensity=flash?2:on?.49:.026+.06*beam
+  layers.forEach((g,i)=>g.visible=i===z||adjacent.has(i))
+  for(const [id,g] of models){
+   g.visible=false
+   if(id.startsWith('drop-')&&!state.items.some(o=>o.id===id)){
+    scene.remove(g);models.delete(id)
+    g.traverse(m=>{if(m.geometry&&m.geometry!==box&&m.geometry!==ball)m.geometry.dispose()})
+    g.userData.ink?.dispose()
+   }
+  }
   for(const o of state.items){
-   if(floor(o)!==z||dist(o,p)>6||!game.visible(p,o))continue
+   if(o.shelf||floor(o)!==z||dist(o,p)>6||!game.visible(p,o))continue
    if(!models.has(o.id)){
     const g=group(scene),model=group(g);prop(model,o.kind)
     if(!['Witch','Main exit'].includes(o.kind)){
      if(o.kind!==relics[3]&&o.kind!==relics[4])model.rotation.x=-pi/2
      model.updateMatrixWorld(true)
      model.position.y=-new T.Box3().setFromObject(model).min.y+.001
-     const ink=new T.LineBasicMaterial({color:0xffe4a4,transparent:true,opacity:0,depthWrite:false})
+     const ink=new T.LineBasicMaterial({color:0xfff3bc,transparent:true,opacity:0,depthWrite:false})
      g.userData.ink=ink
      const parts=[]
      model.traverse(m=>{if(m.isMesh)parts.push(m)})
@@ -609,17 +710,19 @@ export function renderer(canvas,game,code){
     models.set(o.id,g)
    }
    const g=models.get(o.id)
-   g.visible=true;g.position.set(o.x,z,o.y)
+   g.visible=true;g.position.set(o.x,z+(o.height||0),o.y)
+   if(o.flight)g.rotation.y=time*8
    if(o.kind==='Witch')g.rotation.y=Math.atan2(o.x-p.x,o.y-p.y)
    if(g.userData.ink){
     const d=dist(p,o),dot=((o.x-p.x)*Math.sin(a)-(o.y-p.y)*Math.cos(a))*Math.cos(pitch)-.45*Math.sin(pitch)
     const near=1-Math.min(1,Math.max(0,(d-R.reach/R.metres)*3))
     const beam=Math.max(0,(dot/Math.hypot(d,.45)-.84)/.16)*Math.max(0,1-d/4)
-    g.userData.ink.opacity=.67*Math.max(near,beam)
+    g.userData.ink.opacity=Math.min(1,.32+1.15*Math.max(near,beam))
    }
   }
   state.enemies.forEach((e,i)=>{
-   const show=e.hp>0&&floor(e)===z&&dist(p,e)<6&&game.visible(p,e)
+   const death=e.hp?0:Math.min(1,(time-e.died)/1.35)
+   const show=death<1&&floor(e)===z&&dist(p,e)<6&&game.visible(p,e)
    if(!show){
     if(patients[i])patients[i].bar.visible=patients[i].body.visible=false
     return
@@ -637,20 +740,27 @@ export function renderer(canvas,game,code){
    const wind=e.bite?Math.max(0,1-(e.bite-time)/R.windup):0
    const snap=Math.max(0,1-(time-(e.snap??-1))/R.recovery)
    const twitch=u>0&&u<1?Math.sin(time*37)*.065:0
-   const lunge=.13*snap
+   const fall=Math.min(1,death*2),crawl=e.crawl?rise:0
+   const lunge=.13*snap-.29*(1-rise)+.19*fall
+   const jerk=u>0&&u<1&&Math.sin(time*13+i)>.32?Math.sin(time*61)*.38:0
    f.body.visible=true
-   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.31*(1-rise)+.014*Math.abs(swing),e.y+.29*(1-rise)-Math.cos(e.a)*lunge)
+   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.31*(1-rise)+.014*Math.abs(swing)+crawl*.12+.09*fall-.25*Math.max(0,death-.55),e.y-Math.cos(e.a)*lunge)
    f.body.rotation.set((rise-1)*pi/2+(stun?-.48:-.15*rise)+wind*.23-snap*.33,-e.a,twitch+.085*swing,'YXZ')
-   f.head.rotation.x=.52*wind-.48*snap-.26*(1-u)+twitch*2
-   f.head.rotation.y=Math.sin(time*2.8+i)*.16
+   f.body.rotation.x+=(-1.08+.06*swing)*crawl
+   f.body.rotation.x+=(-1.48-f.body.rotation.x)*fall
+   f.body.rotation.z+=.2*fall
+   f.head.rotation.x=.82*crawl+jerk+.52*wind-.48*snap-.26*(1-u)+twitch*2
+   f.head.rotation.y=Math.sin(time*2.8+i)*.16+jerk
    f.arms.forEach((arm,j)=>{
     const lift=Math.max(0,rise-(1-u)*j*.3)
     arm.rotation.x=stun?0:lift*(.72+.37*swing*(j?1:-1)+wind*1.38+snap*.88)+twitch
+    if(crawl)arm.rotation.x=1.28+.68*swing*(j?1:-1)
+    arm.rotation.x*=1-fall
     const stride=swing*(j?1:-.61)
     f.legs[j].rotation.x=.17+stride*.42
     f.knees[j].rotation.x=-.12-.52*Math.max(0,-stride)
    })
-   f.bar.visible=!!e.awake&&(e.hp<e.maxHp||dist(e,p)<2.5)
+   f.bar.visible=e.hp>0&&!!e.awake&&(e.hp<e.maxHp||dist(e,p)<2.5)
    f.bar.position.set(e.x,z+(e.boss?.85:.7),e.y)
    f.bar.quaternion.copy(camera.quaternion)
    f.fill.scale.x=.28*e.hp/e.maxHp
@@ -680,8 +790,8 @@ export function renderer(canvas,game,code){
   arm.position.set(p.slot===0?.019:-.008,p.slot===0?-.03:-.018,p.slot===0?.051:0)
   arm.visible=held.some(m=>m.visible)
   sleeve.color.set(p.color||0x477672).multiplyScalar(.45)
-  hands.position.y=-.158+(.5*bob+breathe)
-  const strike=Math.sin(pi*Math.min(1,Math.max(0,(p.swing-time-R.pipeDelay+.39)/.39)))
+  hands.position.y=-.158+(.7*bob+breathe)
+  const strike=Math.sin(pi*Math.min(1,Math.max(0,(p.swing-time-R.swingTime+.39)/.39)))
   hands.rotation.x=flash?.18:-strike*.7;hands.rotation.y=strike*.55
   r.setRenderTarget(tape);r.render(scene,camera)
   r.setRenderTarget(null);r.render(screen,lens)

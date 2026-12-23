@@ -9,32 +9,21 @@ export function hud(game,index,duo){
  function map(p,z){
   const c=$('plan').getContext('2d'),u=430/n
   c.setTransform(1,0,0,1,25,25);c.clearRect(-25,-25,480,480)
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   if(!s.map&&!seen.has(x+y*n+z*n*n)){
-    c.fillStyle='#292d2b99';c.fillRect(x*u,y*u,u,u)
-   }
-  }
   c.strokeStyle='#352e29';c.lineWidth=3
-  for(const id of maze.walls){
+  for(const id of edges){
    const [x,y,v,f]=id.split(',').map(Number)
-   if(f!==z||!s.map&&!edges.has(id))continue
+   if(f!==z||!maze.walls.has(id))continue
    c.beginPath();c.moveTo(x*u,y*u);c.lineTo((x+1-v)*u,(y+v)*u);c.stroke()
   }
   c.textAlign='center';c.font='bold 23px cursive';c.fillStyle='#703625'
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
    const t=x+y*n+z*n*n
-   if(!s.map&&!seen.has(t))continue
+   if(!seen.has(t))continue
    c.fillText(maze.shafts.has(t)?'↑':maze.shafts.has(t-n*n)?'↓':'',(x+.5)*u,(y+.65)*u)
   }
-  c.font='bold '+(n===5?18:14)+'px monospace'
-  for(const room of maze.rooms)if(room.z===z){
-   const visited=seen.has(Math.floor(room.x)+Math.floor(room.y)*n+z*n*n)
-   if(s.map||visited)c.fillText(room.name,room.x*u,room.y*u,u*1.7)
-  }
-  if(!z)c.fillText('EXIT',maze.px*u,451)
   for(const q of [duo&&s.players[1-index],p]){
    if(!q||!q.hp||floor(q)!==z)continue
-   c.save();c.translate(q.x*u,q.y*u);c.rotate(q.a)
+   c.save();c.translate(q.x*u,q.y*u);c.rotate(q.a);const scale=Math.min(1,10/n);c.scale(scale,scale)
    c.fillStyle=q.color;c.strokeStyle='#121716';c.lineWidth=5;c.beginPath()
    c.moveTo(0,-19);c.lineTo(-13,13);c.lineTo(0,8);c.lineTo(13,13);c.closePath();c.stroke();c.fill();c.restore()
   }
@@ -45,23 +34,46 @@ export function hud(game,index,duo){
   hints.push('Witch · F'+(floor(witch)+1))
   $('hint').textContent=hints.join('   /   ')
  }
+ let scanFloor=-1,origin,start,previousRadius
+ const echoes=new Map()
  function radar(p,z){
-  const c=$('radar').getContext('2d')
-  c.setTransform(1,0,0,1,62,62);c.clearRect(-62,-62,124,124)
-  const ring=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
-  ring(0,0,60,'#04120acc');ring(0,0,3,'white')
-  c.strokeStyle='#94efaa99';c.beginPath();c.arc(0,0,s.time*29%60,0,7);c.stroke()
-  c.rotate(-p.a)
-  for(const o of [...s.items,...s.enemies]){
-   if(floor(o)!==z||dist(p,o)>4||o.hp===0)continue
-   ring((o.x-p.x)*14,(o.y-p.y)*14,3,o.hp?'#ff634b':'#f4dc87')
+  const c=$('radar').getContext('2d'),now=s.time
+  if(z!==scanFloor){scanFloor=z;echoes.clear();start=undefined}
+  if(start===undefined||now-start>=2.4){
+   start=now;origin={...p};previousRadius=-1
   }
+  const radius=Math.min(4,(now-start)*2)
+  for(const o of s.items){
+   if(o.shelf||floor(o)!==z||o.kind==='Main exit'||o.kind==='Witch')continue
+   const range=dist(origin,o)
+   if(previousRadius<range&&range<=radius)echoes.set(o.id,{...o,at:now})
+  }
+  previousRadius=radius
+  c.setTransform(1,0,0,1,62,62);c.clearRect(-62,-62,124,124)
+  c.save()
+  function ring(x,y,r,color,fill=false){
+   c.beginPath();c.arc(x,y,r,0,Math.PI*2)
+   if(fill){c.fillStyle=color;c.fill()}else{c.strokeStyle=color;c.stroke()}
+  }
+  ring(0,0,60,'#021b11ef',true);c.clip()
+  for(const r of [20,40,59])ring(0,0,r,'#4ec18e69')
+  c.fillStyle='#4ec18e40';c.fillRect(-60,0,120,1);c.fillRect(0,-60,1,120)
+  c.rotate(-p.a)
+  c.shadowColor='#37ff90';c.shadowBlur=6;c.lineWidth=2
+  c.globalAlpha=1-radius/5
+  ring((origin.x-p.x)*14,(origin.y-p.y)*14,radius*14,'#62ffa4')
+  for(const [id,e] of echoes){
+   if(now-e.at>2.35||!s.items.some(o=>o.id===id)){echoes.delete(id);continue}
+   c.globalAlpha=1-(now-e.at)/2.35
+   ring((e.x-p.x)*14,(e.y-p.y)*14,3,'#aeffb4',true)
+  }
+  c.restore();ring(0,0,2.5,'white',true)
  }
  return (p,slot,status)=>{
   const z=floor(p),t=s.time
   $('timer').textContent=clock(t);$('floor').textContent='F '+(z+1)+' / '+n
   $('hp').textContent=Math.ceil(p.hp)+' HP';$('health').value=p.hp
-  $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+' · H NOTES'+' · M MAP'+(duo?' · ENTER CHAT':'')
+  $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+' · H NOTES'+' · M MAP'
   const critical=p.hp<35?(1-p.hp/100)*(.6+.23*Math.sin(t*9)):0
   $('damage').style.opacity=Math.max(critical,(p.hit-t)*2)
   $('health').style.accentColor=critical?'#ed5348':'#a3e0ba'
@@ -72,15 +84,19 @@ export function hud(game,index,duo){
   $('list').textContent=tasks.map(([done,label])=>(done?'✓ ':'□ ')+label).join('\n')
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
-  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
-  $('message').textContent=!p.hp?'Signal lost · Partner still alive':p.until>t?p.notice:status
-  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe')+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
+  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Shelf'?'Search shelf':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
+  $('message').textContent=!p.hp?'Signal lost · Partner still alive':status
+  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe'):'—','Bandage '+p.wraps+'/3','Hands']
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}
-  if(!s.map)for(const q of s.players.slice(0,duo?2:1)){
-   if(!q.hp||q.climb||seen.has(game.tile(q)))continue
-   seen.add(game.tile(q))
-   for(let k=0;k<4;k++)edges.add(maze.edge(Math.floor(q.x),Math.floor(q.y),k,floor(q)))
+  for(const q of s.players.slice(0,duo?2:1)){
+   if(q.climb)continue
+   for(const t of [...(q.trail||[]),game.tile(q)]){
+    if(seen.has(t))continue
+    seen.add(t)
+    const cell=game.center(t)
+    for(let k=0;k<4;k++)edges.add(maze.edge(Math.floor(cell.x),Math.floor(cell.y),k,floor(cell)))
+   }
   }
   if(!$('paper').hidden||!$('guide').hidden)map(p,z)
   if(duo){

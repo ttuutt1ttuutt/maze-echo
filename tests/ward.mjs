@@ -36,7 +36,7 @@ runInThisContext(readFileSync('maze.js','utf8'))
  assert.equal(pos().y,y)
  assert.equal(client.steps().length,0)
 }
-for(const n of [5,8])for(let i=0;i<80;i++){
+for(const n of [5,8,12,16])for(let i=0;i<(n>8?4:80);i++){
  const g=createWard('tape'+i,n),s=g.state
  const visited=new Set([g.tile(s.players[0])])
  for(const t of visited){
@@ -75,7 +75,8 @@ function tick(n=1){for(let i=0;i<n;i++)g.tick(.05,[input])}
 function take(k){
  const o=s.items.find(i=>i.kind===k)
  assert(o,k)
- Object.assign(p,{x:o.x,y:o.y+.07,z:o.z})
+ const target=o.shelf?g.shelves.find(v=>v.id===o.shelf):o
+ Object.assign(p,{x:target.x,y:target.y+.04,z:target.z})
  input.pick++;tick()
 }
 input.f=-1;tick(15);assert(p.y<5-.18)
@@ -86,7 +87,7 @@ take('Revolver');take('Ammunition');take('Ammunition')
 take('Witch');assert(!s.key)
 for(const k of relics.slice(0,4))take(k)
 s.enemies.slice(1).forEach(e=>e.hp=0)
-Object.assign(p,{x:boss.x,y:boss.y+.29,z:boss.z,hp:100})
+Object.assign(p,{x:boss.x,y:boss.y+.08,z:boss.z,hp:100})
 input.slot=0
 while(boss.hp>0&&p.ammo){input.use++;tick(8)}
 assert.equal(boss.hp,0)
@@ -114,11 +115,11 @@ advance(6)
 h.pipe=true;control.slot=1;control.use++
 advance(1)
 const before=dist(mob,h),swung=h.swing
-assert.equal(mob.stun,a.time+3.5)
-assert.equal(swung,a.time+6)
-control.use++;advance(60)
-assert.equal(dist(mob,h),before);assert.equal(h.swing,swung)
-advance(29)
+assert.equal(mob.stun,a.time+rules.stun)
+assert.equal(swung,a.time+rules.swingTime)
+control.use++;advance(1)
+assert.equal(dist(mob,h),before);assert(h.swing>swung);assert.equal(mob.hp,1)
+advance(19)
 assert(h.hp>=70&&h.hp<=75)
 const wounded=h.hp
 advance(10)
@@ -130,7 +131,7 @@ Object.assign(h,arena.center(left));Object.assign(mob,arena.center(left+1))
 assert(!arena.visible(h,mob))
 h.gun=true;h.ammo=2;control.slot=0;control.a=Math.PI/2;control.use++
 advance(1)
-assert(h.ammo===1&&mob.hp===2)
+assert(h.ammo===1&&mob.hp===1)
 console.log('Wake-up, stun, healing, swipe cooldown and blocked shots passed')
 
 // Both ladder orientations work with W. Holding W at the landing must
@@ -189,3 +190,50 @@ console.log('Dual ladder controls, landing latch, bite dodge and regeneration pa
  step();assert(Math.abs(dist(from,enemy)-normal*1.35)<1e-8)
 }
 console.log('Hearing escalation and extraction patrol speed passed')
+
+// Inventory failures leave world objects intact. A weapon can be handed
+// back after a ballistic drop without minting any ammunition.
+{
+ const world=createWard('exchange',8),state=world.state,me=state.players[0]
+ const keys={a:0,pitch:0,f:0,r:0,slot:0,pick:0,use:0,drop:0}
+ const run=frames=>{while(frames--)world.tick(.025,[keys])}
+ Object.assign(me,{gun:true,ammo:7})
+ keys.drop++;run(1)
+ const gun=state.items.find(o=>o.id.startsWith('drop-'))
+ assert(gun.flight&&gun.height>0&&gun.rounds===7&&!me.gun&&!me.ammo)
+ run(65)
+ assert(!gun.flight&&!gun.height&&world.maze.clearAt(gun.x,gun.y,floor(gun)))
+ assert(gun.y<me.y)
+ Object.assign(me,{x:gun.x,y:gun.y+.08})
+ keys.pick++;run(1)
+ assert(me.gun&&me.ammo===7&&!state.items.includes(gun))
+ const spare=state.items.find(o=>o.kind==='Revolver')
+ Object.assign(me,{x:spare.x,y:spare.y+.05,z:spare.z})
+ keys.pick++;run(1)
+ assert(me.error&&me.notice.includes('Inventory full')&&state.items.includes(spare)&&me.ammo===7)
+ const book=state.items.find(o=>o.shelf&&relics.includes(o.kind))
+ const shelf=world.shelves.find(o=>o.id===book.shelf)
+ Object.assign(me,world.center(world.tile(shelf)))
+ keys.a=shelf.side*Math.PI/2
+ assert.equal(world.focus(me),shelf)
+ keys.pick++;run(1)
+ assert(state.books.includes(book.kind)&&state.searched.includes(shelf.id))
+ assert(!state.items.includes(book)&&!me.error)
+ assert(state.enemies.some(e=>e.crawl))
+ for(const b of world.beds){
+  assert(world.maze.walls.has(world.maze.edge(Math.floor(b.x),Math.floor(b.y),b.side,floor(b))))
+  assert(!world.maze.shafts.has(world.tile(b))&&!world.maze.shafts.has(world.tile(b)-64))
+ }
+}
+{
+ const world=createWard('direct',8),state=world.state,me=state.players[0],e=state.enemies[1]
+ Object.assign(me,world.center(9))
+ Object.assign(e,world.center(0),{awake:-3,hp:1})
+ const keys={...control,a:-Math.PI/4,slot:1,use:0}
+ world.tick(.04,[keys])
+ assert(e.x>.5&&Math.abs(e.x-e.y)<1e-6)
+ Object.assign(me,{pipe:true,x:e.x+.29,y:e.y+.29})
+ keys.use++;world.tick(.04,[keys])
+ assert.equal(e.hp,0);assert.equal(e.mode,'dead');assert(e.died>0)
+}
+console.log('Drops, inventory limits, shelf search, wall beds, diagonal chase and death passed')

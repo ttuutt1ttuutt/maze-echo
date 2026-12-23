@@ -8,7 +8,7 @@ import {audio} from './sound.js'
 const $=id=>document.getElementById(id),canvas=$('world')
 let code='',n,host=true,duo=false,room,game,sound,render,display
 let active=false,status='',until=0,muted=false
-const empty=()=>({f:0,r:0,a:0,pitch:0,slot:3,use:0,pick:0})
+const empty=()=>({f:0,r:0,a:0,pitch:0,slot:3,use:0,pick:0,drop:0,run:false})
 const local=empty(),keys=new Set()
 let zoom=185
 let network,log,profile,partner
@@ -58,13 +58,14 @@ function start(){
   game=createWard(code,n)
   try{
    if(!renderer||!canvas.getContext('webgl2')&&!canvas.getContext('webgl'))useBasic('WebGL unavailable')
-   else render=renderer(canvas,game,code)
+   else render=renderer(canvas,game,code,()=>sound?.scare())
   }catch(error){useBasic(error)}
   display=hud(game,host?0:1,duo)
   Object.assign(game.state.players[host?0:1],profile)
+  log=chat(profile,host,duo)
+  if(!duo)log.line('Entered Ward 13 · Search shelves with E')
   if(duo){
    network=motion(game)
-   log=chat(profile,host)
    Object.assign(game.state.players[host?1:0],partner)
    log.line(profile.name+(host?' (host)':'')+' joined the ward')
    log.line(partner.name+(host?'':' (host)')+' joined the ward')
@@ -98,7 +99,7 @@ function packet(d){
   if(d.type==='input'&&active)network.apply(d.steps)
  }else{
   if(d.type==='ready'&&partner)notify('Connected · Waiting for '+partner.name)
-  if(d.type==='state'&&partner&&[5,8].includes(d.n)){
+  if(d.type==='state'&&partner&&[5,8,12,16].includes(d.n)){
    if(!active){n=d.n;start()}
    if(!active||n!==d.n)return
    const s=d.state
@@ -151,6 +152,7 @@ function stop(){keys.clear();local.f=local.r=0;drag=null}
 let drag=null
 window.addEventListener('blur',stop)
 document.addEventListener('visibilitychange',stop)
+$('chatButton').onclick=()=>{if(active&&!game.state.end&&$('guide').hidden){stop();log.toggle()}}
 document.addEventListener('pointerlockchange',()=>{
  stop();$('lock').textContent='LOCK: '+(document.pointerLockElement===canvas?'ON':'OFF')
 })
@@ -186,6 +188,7 @@ document.onkeydown=e=>{
  if(inspect())return
  keys.add(k)
  if(k==='e')local.pick++
+ if(k==='q')local.drop++
  if(/^[1-4]$/.test(k))local.slot=Number(k)-1
 }
 document.onkeyup=e=>keys.delete(e.key.toLowerCase())
@@ -194,6 +197,7 @@ function look(x,y){local.a+=x*.0028;local.pitch=clamp(local.pitch-y*.0028)}
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
  if(inspect()||game.state?.end)return
+ if(e.button===1){e.preventDefault();cycle(1);return}
  if(e.button===2||e.button===0&&document.pointerLockElement===canvas){local.use++;return}
  drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)
 }
@@ -211,7 +215,15 @@ document.onmousemove=e=>{
 document.onpointermove=e=>{
  if(!document.pointerLockElement&&drag&&e.buttons&1){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}
 }
-canvas.onwheel=e=>{e.preventDefault();local.slot=(local.slot+Math.sign(e.deltaY)+4)%4}
+function cycle(direction){
+ if(!active||inspect()||game.state.end)return
+ const p=game.state.players[host?0:1],available=[p.gun,p.pipe,p.wraps,true]
+ for(let j=1;j<=4;j++){
+  const next=(local.slot+direction*j+4)%4
+  if(available[next]){local.slot=next;return}
+ }
+}
+canvas.onwheel=e=>{e.preventDefault();cycle(Math.sign(e.deltaY))}
 let last=0,previous,step=0
 function frame(now){
  // Bound catch-up after a background tab resumes. Physics substeps keep
@@ -219,6 +231,7 @@ function frame(now){
  const dt=last?Math.min(.5,(now-last)/1000):0
  last=now
  const s=game.state,index=host?0:1
+ local.run=keys.has('shift')
  local.f=keys.has('w')-keys.has('s');local.r=keys.has('d')-keys.has('a')
  local.a+=dt*2.3*(keys.has('arrowright')-keys.has('arrowleft'))
  local.pitch=clamp(local.pitch+dt*1.85*(keys.has('arrowup')-keys.has('arrowdown')))
@@ -235,7 +248,11 @@ function frame(now){
   if(p.heal!==previous.heal)sound?.heal()
   if(p.swing>previous.swing||p.hit>previous.hit)sound?.swipe()
   if(p.pick!==previous.pick&&local.pick===p.pick)local.slot=p.equipped??p.slot
-  if(log&&p.until>previous.until&&p.notice)log.action('· '+p.notice)
+  for(const entry of p.history||[]){
+   if(entry.i<=(previous.event||0))continue
+   if(entry.error)log.line(entry.text,'#ff595e')
+   else log.action('· '+entry.text)
+  }
   if(log&&!p.climb&&previous.climb)log.action('reached floor '+(Math.floor(p.z)+1))
   if(log&&!p.hp&&previous.hp)log.action('went down')
  }
@@ -243,6 +260,8 @@ function frame(now){
  if(boss.hp&&Math.abs(boss.z-p.z)<.6&&dist(boss,p)<4&&now>(frame.growl||0)){
   sound?.growl();frame.growl=now+3400
  }
+ if(!frame.dark&&s.time>=15){frame.dark=true;log.line('Power lost');sound?.cut()}
+ if(!frame.beam&&s.time>=16.35){frame.beam=true;sound?.click()}
  sound?.vitals(p.hp,s.key)
  previous={...p}
  try{render(s,index,local.a,local.pitch,duo)}

@@ -10,18 +10,25 @@ export function hospital(n,code){
    walls.add(edge(i,0,0,z));walls.add(edge(i,n-1,2,z))
    walls.add(edge(0,i,3,z));walls.add(edge(n-1,i,1,z))
   }
-  const bands=n===5?[[0,1],[3,4]]:[[0,1],[3,4],[6,7]]
+  const bands=[]
+  for(let y=0;y<n-1;y+=3)bands.push([y,y+1])
   const names=z===0?['TRIAGE','ICU','RECEPTION','WARD 01','PHARMACY','STORAGE']:
    ['WARD '+String(z+1).padStart(2,'0'),z%2?'ICU':'MORGUE',z%2?'THEATRE':'STORAGE','ISOLATION','RECOVERY','SUPPLY']
   for(const [top,bottom] of bands)for(const right of [false,true]){
    const a=right?mid+1:0,b=right?n-1:mid-1
-   const door=pick(top,bottom),hall=top===0?2:0,other=pick(a,b)
+   const door=(top/3+z+Number(right))%2?top:bottom,hall=top===0?2:0
+   const other=right?pick(b-1,b):pick(a,a+1)
    for(let y=top;y<=bottom;y++)if(y!==door)walls.add(edge(right?a:b,y,right?3:1,z))
    for(let x=a;x<=b;x++){
     if(top&&!(hall===0&&x===other))walls.add(edge(x,top,0,z))
     if(bottom<n-1&&!(hall===2&&x===other))walls.add(edge(x,bottom,2,z))
    }
-   rooms.push({name:names.shift(),z,x:(a+b+1)/2,y:top+1,wall:right?a:b+1,signY:door===top?bottom:top,right})
+   // Long wards have a central partition with a door into the outer bay.
+   if(b-a>=4){
+    const split=Math.floor((a+b)/2)
+    for(let y=top;y<=bottom;y++)if(y!==door)walls.add(edge(split,y,1,z))
+   }
+   rooms.push({name:names.shift()||'WARD '+(rooms.length+1),z,x:(a+b+1)/2,y:top+1,wall:right?a:b+1,signY:door===top?bottom:top,right})
   }
   if(z<n-1)for(const x of [0,n-1]){
    const y=(z%2===0)===(x===0)?0:n-1,t=x+y*n+z*n*n

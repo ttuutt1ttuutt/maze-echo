@@ -33,15 +33,17 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.00"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.01"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.00"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.01"
     assert a.input_value("#nickname")=="Alex"
+    size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
+    a.select_option('#size',size)
     if "--relay" in sys.argv:
         a.fill("#nickname","Sam")
         a.select_option("#shirt","#65a4ff")
@@ -57,14 +59,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         b.click("#join")
         a.click("#enter")
     else:
-        if "--large" in sys.argv:
-            a.select_option("#size","8")
         a.click("#solo")
     for t in pages:
         t.wait_for_function("document.querySelector('#hp').textContent.includes('HP')")
         t.wait_for_selector("#paper")
         assert t.is_hidden("#lobby")
-        assert t.inner_text("#floor").endswith("8" if "--large" in sys.argv else "5")
+        assert t.inner_text("#floor").endswith(size)
         assert t.locator("#game > canvas").count()==(3 if "--basic" in sys.argv else 2)
         before=t.evaluate("document.getElementById('plan').toDataURL()")
         t.keyboard.down("w")
@@ -87,10 +87,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     a.keyboard.press("l")
     a.wait_for_function("!!document.pointerLockElement && document.getElementById('lock').textContent.includes('ON')")
     a.mouse.click(350,250)
-    a.wait_for_function("document.getElementById('message').textContent.includes('Equip')")
+    a.wait_for_function("document.getElementById('log').textContent.includes('Equip')")
     a.bring_to_front()
     a.keyboard.press("l")
     a.wait_for_function("!document.pointerLockElement && document.getElementById('lock').textContent.includes('OFF')")
+    if len(pages)==1:
+        a.keyboard.press('Enter')
+        assert a.is_visible('#log') and a.is_hidden('#say')
+        a.keyboard.press('Enter')
+        assert a.is_hidden('#chat')
     if len(pages)==2:
         assert "Jo" in a.inner_text("#partner")
         assert "Sam" in b.inner_text("#partner")
@@ -98,6 +103,27 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         b.keyboard.type("Meet by the ladder")
         b.keyboard.press("Enter")
         a.wait_for_function("document.getElementById('log').textContent.includes('Jo · Meet by the ladder')")
+    # The full map pickup grants hints only. Detect the test pickup at
+    # two cells when the pulse crosses it, without drawing it on the map.
+    a.goto(url+"hospital.html")
+    a.evaluate("""async()=>{
+      const {createWard}=await import('./ward/game.js'),{hud}=await import('./ward/hud.js')
+      const game=createWard('scanner',5),s=game.state,p=s.players[0]
+      p.color='#65a4ff'
+      s.radar=true
+      s.items=[{...p,id:'gold',kind:'Revolver',y:p.y-2},{...p,id:'witch',kind:'Witch'}]
+      const draw=hud(game,0,false),plan=document.getElementById('plan')
+      const ctx=document.getElementById('radar').getContext('2d')
+      const echo=()=>ctx.getImageData(62,34,1,1).data[0]
+      draw(p,3,'')
+      const before=plan.toDataURL()
+      s.time=.4;draw(p,3,'')
+      if(echo()>120)throw Error('Early radar return')
+      s.time=1.2;draw(p,3,'')
+      if(echo()<120||before!==plan.toDataURL())throw Error('Radar sweep failed')
+      s.map=true;draw(p,3,'')
+      if(before!==plan.toDataURL())throw Error('Map revealed unvisited cells')
+    }""")
     assert not errors,errors
     print("Hospital browser checks passed")
     server.shutdown()
