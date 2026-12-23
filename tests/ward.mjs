@@ -45,8 +45,18 @@ for(const n of [5,8])for(let i=0;i<80;i++){
   if(g.maze.shafts.has(t-n*n))visited.add(t-n*n)
  }
  assert.equal(visited.size,n**3)
+ for(let start=0;start<n**3;start++){
+  let t=start,steps=0
+  while(g.exitStep[t]!==undefined){
+   const next=g.exitStep[t]
+   assert(g.neighbors[t].includes(next)||Math.abs(next-t)===n*n&&g.maze.shafts.has(Math.min(t,next)))
+   t=next;assert(++steps<n**3)
+  }
+  assert.equal(t,g.tile(s.players[0]))
+ }
  for(const k of [...relics.slice(0,4),'Witch','Hospital map','Radar','Main exit'])
   assert.equal(s.items.filter(o=>o.kind===k).length,1)
+ assert(s.items.some(o=>o.kind==="Medical pipe"&&floor(o)===0))
  assert.equal(s.enemies.filter(e=>e.boss).length,1)
  for(let z=0;z<n;z+=2){
   assert.equal(s.enemies.filter(e=>floor(e)>=z&&floor(e)<z+2).length,1)
@@ -120,5 +130,62 @@ Object.assign(h,arena.center(left));Object.assign(mob,arena.center(left+1))
 assert(!arena.visible(h,mob))
 h.gun=true;h.ammo=2;control.slot=0;control.a=Math.PI/2;control.use++
 advance(1)
-assert(h.ammo===1&&mob.hp===3)
+assert(h.ammo===1&&mob.hp===2)
 console.log('Wake-up, stun, healing, swipe cooldown and blocked shots passed')
+
+// Both ladder orientations work with W. Holding W at the landing must
+// not automatically send the player back down.
+for(const t of g.maze.shafts){
+ const east=g.maze.eastLadders.has(t),q={...g.center(t),hp:100}
+ q.x+=east?.26:-.26
+ const climb={...control,a:east?Math.PI/2:-Math.PI/2,f:1,pitch:0}
+ const step=()=>g.move(q,climb,.025,true)
+ const z=q.z
+ step();assert(q.climb&&q.z>z&&q.z<z+.025)
+ for(let i=0;i<45;i++)step()
+ assert.equal(q.z,z+1)
+ climb.f=0;step();climb.f=1
+ for(let i=0;i<41;i++)step()
+ assert.equal(q.z,z)
+ climb.f=0;step();climb.a=0;climb.pitch=Math.PI/3
+ for(let i=0;i<41;i++)step()
+ assert.equal(q.z,z+1)
+ climb.pitch=0;step();climb.pitch=-Math.PI/3
+ for(let i=0;i<41;i++)step()
+ assert.equal(q.z,z)
+}
+assert(s.alarm&&s.key)
+assert(g.maze.rooms.some(r=>r.name==='TRIAGE'))
+assert(g.maze.rooms.some(r=>r.name==='THEATRE'))
+Object.assign(h,{...arena.center(22),hp:100})
+Object.assign(mob,{...arena.center(22),y:h.y-.4,awake:.01,attack:0,stun:0,bite:0,snap:0})
+advance(1);assert.equal(mob.mode,'windup')
+h.y+=.25;advance(11)
+assert.equal(h.hp,100);assert(['bite','recover'].includes(mob.mode))
+mob.hp=0;h.hp=22;h.hit=a.time+.45
+advance(139);assert.equal(h.hp,22)
+advance(21);assert(h.hp>=23.9&&h.hp<=24.2)
+advance(800);assert.equal(h.hp,100)
+console.log('Dual ladder controls, landing latch, bite dodge and regeneration passed')
+
+// An off-axis target three cells down the spine is outside initial hearing.
+{
+ const ward=createWard('lockdown',5),state=ward.state,player=state.players[0]
+ const enemy=state.enemies[1]
+ state.enemies.forEach(e=>e.hp=0)
+ Object.assign(enemy,{...ward.center(7),hp:2})
+ const wait={a:Math.PI,pitch:0,f:0,r:0,slot:3,pick:0,use:0}
+ const step=()=>ward.tick(.05,[wait])
+ step();assert.equal(enemy.mode,'dormant')
+ state.alarm=true;step();assert.equal(enemy.mode,'waking')
+ enemy.awake=-2
+ step();assert.equal(enemy.mode,'chase')
+ Object.assign(player,ward.center(47))
+ step();assert.equal(enemy.mode,'patrol')
+ const before={...enemy}
+ step();const normal=dist(before,enemy)
+ state.key=true
+ const from={...enemy}
+ step();assert(Math.abs(dist(from,enemy)-normal*1.35)<1e-8)
+}
+console.log('Hearing escalation and extraction patrol speed passed')

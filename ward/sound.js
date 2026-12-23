@@ -12,9 +12,20 @@ export function audio(){
   gain.gain.setValueAtTime(volume,at)
   node.start(at)
   if(duration){gain.gain.exponentialRampToValueAtTime(.0001,at+duration);node.stop(at+duration)}
+  return gain.gain
  }
  sound(4200,.028,0,0,true);sound(59,.052);sound(121,.022)
+ const lockdown=sound(77,0),air=sound(680,.004,0,0,true)
+ let heart=0,active=false
  return {
+  vitals(hp,key){
+   const now=ac.currentTime
+   air.value=.005+.003*Math.sin(now*1.7)
+   if(key&&!active){active=true;lockdown.setTargetAtTime(.078,now,.45)}
+   if(hp>0&&hp<35&&now>heart){
+    heart=now+.72;sound(65,.17,.19);sound(53,.11,.17,.16)
+   }
+  },
   mute(m){master.gain.setTargetAtTime(m?0:.36,ac.currentTime,.02)},
   step(){sound(260,.45,.27,0,true);sound(150,.18,.45,.16,true)},
   shot(){sound(4500,1,.3,0,true);sound(90,1,.49)},

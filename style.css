@@ -75,7 +75,6 @@ meter{width:11vw;accent-color:#a3e0ba}
 #game a{color:#b9ffe0;text-decoration:underline}
 #game #paper{right:3%;top:14%;background:#d5c9a6ea;color:#3d281a;width:min(var(--size,185px),40vw,54vh);border-radius:4px;box-shadow:0 3px 20px #0009;pointer-events:auto}
 #plan{width:100%;display:block}
-#zoom{height:12px;margin:0;padding:0;accent-color:#365445;cursor:ew-resize}
 #game #radar{left:3%;top:18%}
 #game #partner{left:3%;top:12%;font-size:14px}
 #game #chat,#notices{left:50%;transform:translateX(-50%);bottom:13%;width:min(440px,90vw);font:600 15px/1.4 system-ui;text-shadow:0 1px 2px black;overflow-wrap:anywhere}
@@ -88,3 +87,13 @@ meter{width:11vw;accent-color:#a3e0ba}
 @media(prefers-reduced-motion:reduce){#notices div{animation:none}}
 @media(max-width:800px){#bar{font-size:11px;bottom:1%}#vitals{bottom:10%}#prompt,#message{width:85%}}
 @media(prefers-reduced-motion:reduce){#tape:before,#record i{animation:none}}
+#game #paper{pointer-events:none;background:radial-gradient(circle at 16% 76%,#82421b11 10%,#84421d48 11%,transparent 12%),linear-gradient(87deg,transparent 47%,#714b2633 49%,#fff3ce66 50%,transparent 53%),linear-gradient(176deg,transparent 60%,#603f222b 61%,#fff7d359 62%,transparent 63%),url(ward/grain.svg),#eed6a3;background-blend-mode:normal,normal,normal,soft-light,normal;box-shadow:inset 0 0 20px #62360b99;clip-path:polygon(1% 1%,22% 0,26% 1%,95% 0,100% 6%,99% 45%,100% 48%,99% 99%,69% 100%,67% 99%,2% 100%,0 94%,1% 61%,0 59%);padding:3px}
+#plan{opacity:.91;outline:1px solid #593a2488;outline-offset:-5px}
+#lock{font-size:11px;color:#bdd2cd}
+#game #partner{top:calc(4% + 4.5em)}
+#game #radar{top:calc(4% + 6.5em)}
+#list{white-space:pre-line;text-align:left;margin:14px auto;width:fit-content;line-height:1.75}
+#hint{font-size:12px;color:#c6b794}
+#task{font-size:.9em;color:#ffefd2}
+#quest{font-size:.77em}
+@media(max-width:940px){#game #bar{bottom:1%;font-size:11px}#vitals{bottom:10%}#game #prompt{font-size:13px}}

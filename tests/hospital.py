@@ -34,6 +34,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     if "--relay" in sys.argv:
         a.fill("#nickname","Sam")
         a.select_option("#shirt","#65a4ff")
+        a.select_option("#outfit","Lab coat")
+        a.select_option("#accessory","Glasses")
         a.click("#host")
         a.wait_for_function("document.querySelector('#status').textContent.includes('Room open')")
         b=context.new_page()
@@ -48,6 +50,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     for t in pages:
         t.wait_for_function("document.querySelector('#hp').textContent.includes('HP')")
         t.wait_for_selector("#paper")
+        assert t.locator("#zoom").count()==0
+        assert "Recover books" in t.inner_text("#task")
         width=t.locator("#paper").bounding_box()["width"]
         t.keyboard.press("=")
         assert t.locator("#paper").bounding_box()["width"]>width
@@ -61,10 +65,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         t.wait_for_function("document.querySelector('#timer').textContent > '00:00:00'")
     a.bring_to_front()
     a.keyboard.press("l")
-    a.wait_for_function("!!document.pointerLockElement")
+    a.wait_for_function("!!document.pointerLockElement && document.getElementById('lock').textContent.includes('ON')")
+    a.mouse.click(350,250)
+    a.wait_for_function("document.getElementById('message').textContent.includes('Equip')")
     a.bring_to_front()
     a.keyboard.press("l")
-    a.wait_for_function("!document.pointerLockElement")
+    a.wait_for_function("!document.pointerLockElement && document.getElementById('lock').textContent.includes('OFF')")
     if len(pages)==2:
         assert "Jo" in a.inner_text("#partner")
         assert "Sam" in b.inner_text("#partner")

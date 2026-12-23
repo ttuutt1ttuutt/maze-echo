@@ -10,25 +10,29 @@ let code='',n,host=true,duo=false,room,game,sound,render,display
 let active=false,status='',until=0,muted=false
 const empty=()=>({f:0,r:0,a:0,pitch:0,slot:3,use:0,pick:0})
 const local=empty(),keys=new Set()
+let zoom=185
 let network,log,profile,partner
 function identity(){
  const name=$('nickname').value.trim()||(host?'Player 1':'Player 2')
- profile={name,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
+ profile={name,outfit:$('outfit').value,accessory:$('accessory').value,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
  try{
   localStorage.setItem('maze-player',$('nickname').value.trim())
+  for(const id of ['outfit','accessory'])localStorage.setItem('ward-'+id,profile[id])
   localStorage.setItem('ward-shirt',$('shirt').value)
  }catch{}
 }
 try{
  $('nickname').value ||= localStorage.getItem('maze-player')??localStorage.getItem('ward-name')??''
  $('shirt').value ||= localStorage.getItem('ward-shirt')||''
- $('zoom').value=localStorage.getItem('ward-zoom')||185
+ for(const id of ['outfit','accessory'])$(id).value=localStorage.getItem('ward-'+id)||$(id).value
+ zoom=Number(localStorage.getItem('ward-zoom'))||185
 }catch{}
 function resize(){
- $('paper').style.setProperty('--size',$('zoom').value+'px')
- try{localStorage.setItem('ward-zoom',$('zoom').value)}catch{}
+ zoom=Math.max(120,Math.min(360,zoom))
+ $('paper').style.setProperty('--size',zoom+'px')
+ try{localStorage.setItem('ward-zoom',zoom)}catch{}
 }
-$('zoom').oninput=resize
+
 resize()
 function notify(text,ms=3000){
  $('status').textContent=text;status=text;until=performance.now()+ms
@@ -62,7 +66,7 @@ function start(){
 function packet(d){
  if(!d)return
  if(d.profile&&typeof d.profile.name==='string'&&/^#[0-9a-f]{6}$/i.test(d.profile.color)){
-  partner={name:d.profile.name.slice(0,20),color:d.profile.color}
+  partner={name:d.profile.name.slice(0,20),color:d.profile.color,outfit:d.profile.outfit,accessory:d.profile.accessory}
  }
  if(log&&partner)log.receive(partner,d.messages)
  if(d.type==='gone'){
@@ -120,7 +124,9 @@ function stop(){keys.clear();local.f=local.r=0;drag=null}
 let drag=null
 window.addEventListener('blur',stop)
 document.addEventListener('visibilitychange',stop)
-document.addEventListener('pointerlockchange',stop)
+document.addEventListener('pointerlockchange',()=>{
+ stop();$('lock').textContent='LOCK: '+(document.pointerLockElement===canvas?'ON':'OFF')
+})
 document.onkeydown=e=>{
  if(!active||game.state.end||e.ctrlKey||e.metaKey||e.altKey)return
  const k=e.key.toLowerCase()
@@ -141,8 +147,9 @@ document.onkeydown=e=>{
   return
  }
  if(['+','=','-'].includes(k)){
-  $('zoom').valueAsNumber+=k==='-'?-20:20;resize();return
+  zoom+=k==='-'?-20:20;resize();return
  }
+ if(k==='escape'&&document.pointerLockElement)document.exitPointerLock()
  if(k==='h'||k==='escape'){
   $('guide').hidden=k==='escape'||!$('guide').hidden
   if(!$('guide').hidden)document.exitPointerLock?.()
@@ -160,10 +167,11 @@ function look(x,y){local.a+=x*.0028;local.pitch=clamp(local.pitch-y*.0028)}
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
  if(inspect()||game.state?.end)return
- if(e.button===2){local.use++;return}
+ if(e.button===2||e.button===0&&document.pointerLockElement===canvas){local.use++;return}
  drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)
 }
-canvas.onpointerup=()=>drag=null
+canvas.style.touchAction="none"
+canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=()=>drag=null
 async function toggleLock(){
  if(document.pointerLockElement===canvas)return document.exitPointerLock()
  if(!inspect()&&!game.state.end&&!document.pointerLockElement){
@@ -172,7 +180,9 @@ async function toggleLock(){
 }
 document.onmousemove=e=>{
  if(document.pointerLockElement===canvas)look(e.movementX,e.movementY)
- else if(drag&&e.buttons&1){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}
+}
+document.onpointermove=e=>{
+ if(!document.pointerLockElement&&drag&&e.buttons&1){look(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}
 }
 canvas.onwheel=e=>{e.preventDefault();local.slot=(local.slot+Math.sign(e.deltaY)+4)%4}
 let last=0,previous,step=0
@@ -206,6 +216,7 @@ function frame(now){
  if(boss.hp&&Math.abs(boss.z-p.z)<.6&&dist(boss,p)<4&&now>(frame.growl||0)){
   sound?.growl();frame.growl=now+3400
  }
+ sound?.vitals(p.hp,s.key)
  previous={...p}
  render(s,index,local.a,local.pitch,duo)
  display(p,local.slot,until>now?status:'')

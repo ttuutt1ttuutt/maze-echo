@@ -1,9 +1,10 @@
+import {hospital} from './layout.js'
 import {rules as R,relics,equipment} from './config.js'
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const floor=p=>Math.floor(p.z)
 export const facing=(p,o)=>Math.sin(p.a)*(o.x-p.x)-Math.cos(p.a)*(o.y-p.y)
 export function createWard(code,n){
- const area=n*n, maze=mazeLayout(n,n,code,true), {walls,shafts,eastLadders,edge}=maze
+ const area=n*n, maze=hospital(n,code), {walls,shafts,eastLadders,edge}=maze
  const rand=randomizer(code+'#ward'),roll=([a,b])=>a+Math.floor(rand()*(b-a+1))
  const tile=p=>Math.floor(p.x)+n*Math.floor(p.y)+area*floor(p)
  const center=t=>({x:t%n+.5,y:Math.floor(t/n)%n+.5,z:Math.floor(t/area)+.5})
@@ -39,6 +40,13 @@ export function createWard(code,n){
   return t===end
  }
  const all=neighbors.map((_,i)=>i),fromExit=distances(tile(start))
+ // One downhill step in walking distance, including vertical edges.
+ const exitStep=all.map(t=>{
+  const next=neighbors[t].slice()
+  if(shafts.has(t-area))next.push(t-area)
+  if(shafts.has(t))next.push(t+area)
+  return next.find(k=>fromExit[k]===fromExit[t]-1)
+ })
  const landings=new Set([...shafts,...Array.from(shafts,t=>t+area)])
  const available=all.filter(t=>!landings.has(t)&&fromExit[t]>0)
  const on=z=>available.filter(t=>Math.floor(t/area)===z)
@@ -56,6 +64,8 @@ export function createWard(code,n){
   return t
  }
  const dead=t=>neighbors[t].length===1?1:0
+ const tools=['Medical pipe','Crowbar','IV stand']
+ place('Medical pipe',on(0),t=>-fromExit[t],true)
  const map=place('Hospital map',on(0),()=>rand(),true)
  const fromMap=distances(map)
  place('Radar',on(0),t=>fromMap[t],true)
@@ -72,14 +82,19 @@ export function createWard(code,n){
  for(let z=1;z<n;z++){
   if(z>1&&rand()<R.pistolChance)place('Revolver',on(z))
   if(z<=2||rand()<R.ammoChance)place('Ammunition',on(z),t=>gap[t]*rand())
-  if(rand()<R.pipeChance)place('Medical pipe',on(z))
+  if(rand()<R.pipeChance)place(tools[z%3],on(z))
  }
  for(let z=0;z<n;z++)if(rand()<R.bandageChance)place('Bandage',on(z),t=>dead(t)+rand())
+ for(const o of items){
+  if(o.kind==='Revolver')o.rounds=roll(R.pistolRounds)
+  if(o.kind==='Ammunition')o.rounds=roll(R.boxRounds)
+ }
  const beds=[]
  function spawn(t,boss){
   const pos=center(t)
+  const health=roll(boss?R.enhancedHits:R.ordinaryHits)
   beds.push(pos)
-  enemies.push({...pos,boss,hp:roll(boss?R.enhancedHits:R.ordinaryHits),awake:0,stun:0,attack:0,a:0})
+  enemies.push({...pos,boss,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:0})
  }
  // Keep the carrier above the first weapon cache and off all ladder cells.
  const bossTile=upper.filter(t=>gap[t]>0&&t>=2*area).sort((a,b)=>gap[b]-gap[a])[0]
@@ -93,13 +108,13 @@ export function createWard(code,n){
  }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
  const player=()=>({...start,a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
- const state={players:[player(),player()],time:0,enemies,items,books:[],key:false,map:false,radar:false,end:''}
+ const state={players:[player(),player()],time:0,enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
  const tell=(p,text)=>{p.notice=text;p.until=state.time+3}
  function aimed(p,o,meters,cone){
   const d=dist(p,o)
-  const target=o.kind==='Main exit'||o.kind==='Witch'||!o.kind?0:-.18
+  const target=o.kind==='Main exit'||o.kind==='Witch'||!o.kind?0:-.44
   const dot=(facing(p,o)*Math.cos(p.pitch)+target*Math.sin(p.pitch))/Math.hypot(d,target)
-  return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19)
+  return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19||target<0&&d<.57&&facing(p,o)>d*.7&&p.pitch<.25)
  }
  function focus(p){
   return state.items.filter(o=>aimed(p,o,R.reach,.79)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
@@ -123,12 +138,13 @@ export function createWard(code,n){
   if(k==='Hospital map')state.map=true
   if(k==='Radar')state.radar=true
   if(k==='Bandage'){p.wraps++;p.slot=2}
-  if(k==='Medical pipe'){p.pipe=true;p.slot=1}
-  if(k==='Revolver'){p.gun=true;p.ammo+=roll(R.pistolRounds);p.slot=0}
+  if(k===relics[4])state.alarm=true
+  if(tools.includes(k)){p.pipe=true;p.tool=k;p.slot=1}
+  if(k==='Revolver'){p.gun=true;p.ammo+=o.rounds;p.slot=0}
   if(k==='Ammunition'){
    // Hand spare rounds to the armed partner if only one person has a gun.
    const recipient=p.gun?p:state.players.find(q=>q.hp&&q.gun)||p
-   recipient.ammo+=roll(R.boxRounds)
+   recipient.ammo+=o.rounds
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
@@ -152,7 +168,8 @@ export function createWard(code,n){
   const e=state.enemies.filter(e=>e.hp>0&&aimed(p,e,fire?18:2,fire?.982:.68)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
   if(!e)return
   if(!e.awake)e.awake=now
-  if(!fire){e.stun=now+R.stun;return}
+  e.flash=now+.16
+  if(!fire){e.stun=now+R.stun;e.bite=0;e.mode='stunned'}
   e.hp-=R.shotDamage
   if(e.hp<=0&&e.boss)state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})
  }
@@ -160,15 +177,19 @@ export function createWard(code,n){
   if(!p.hp)return
   p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!p.climb){
-   const up=p.pitch>0,base=tile(p)-(up?0:area)
-   const depth=eastLadders.has(base)?1-p.x%1:p.x%1
-   const dir=up?1:-1
-   if(shafts.has(base)&&Math.abs(p.pitch)>=R.climbAngle*Math.PI/180&&depth<=.31&&Math.abs(p.y%1-.5)<=.34&&maze.clearAt(p.x,p.y,floor(p)+dir))
+   const t=tile(p),up=shafts.has(t),base=up?t:t-area,dir=up?1:-1
+   const side=eastLadders.has(base)?1:-1
+   const depth=side===1?1-p.x%1:p.x%1
+   const near=shafts.has(base)&&depth<=.31&&Math.abs(p.y%1-.5)<=.34
+   if(!near||!input.f&&Math.abs(p.pitch)<.5)p.landed=false
+   const steep=p.pitch*dir>=R.climbAngle*Math.PI/180
+   const forward=input.f>0&&side*Math.sin(p.a)>.65&&p.pitch*dir>-.45
+   if(near&&(steep||!p.landed&&forward)&&maze.clearAt(p.x,p.y,floor(p)+dir))
     p.climb={from:p.z,dir,t:0}
   }
   if(p.climb){
-   const c=p.climb;c.t=Math.min(1,c.t+dt);p.z=c.from+c.dir*c.t
-   if(c.t===1)p.climb=null
+   const c=p.climb;c.t=Math.min(1,c.t+dt);p.z=c.from+c.dir*c.t*c.t*(3-2*c.t)
+   if(c.t===1){p.climb=null;p.landed=true}
    return
   }
   const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed/Math.max(1,Math.hypot(input.f,input.r))
@@ -190,8 +211,10 @@ export function createWard(code,n){
   if(inputs.length===2&&alive.length===1){
    const fallen=state.players.find(p=>!p.hp),survivor=alive[0]
    survivor.ammo+=fallen.ammo;fallen.ammo=0
-   survivor.gun ||= fallen.gun;survivor.pipe ||= fallen.pipe
+   survivor.tool ||= fallen.tool;survivor.gun ||= fallen.gun;survivor.pipe ||= fallen.pipe
   }
+  for(const p of alive)if(p.hp<100&&now-p.hit>=R.regenDelay-.45)
+   p.hp=Math.min(100,p.hp+dt*R.regenRate)
   const targets=alive.filter(p=>!p.climb).map(p=>{
    const root=tile(p)
    const old=paths.get(p)
@@ -202,33 +225,54 @@ export function createWard(code,n){
   })
   for(const e of state.enemies){
    if(e.hp<=0||e.stun>now)continue
-   const t=tile(e),target=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])[0]
-   if(!target)continue
-   const {p,d}=target,range=dist(p,e)*R.metres
+   const t=tile(e),sense=state.alarm?1.55:1
+   const nearby=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])
+   const target=nearby[0]
    if(!e.awake){
-    if(targets.some(v=>(dist(v.p,e)*R.metres<=R.wakeDistance&&v.d[t]>=0&&v.d[t]<=3)||aimed(v.p,e,R.beamRange,.965)))e.awake=now
-    continue
+    if(nearby.some(v=>(dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||aimed(v.p,e,R.beamRange*sense,.965)))e.awake=now
+    else continue
    }
-   if(now-e.awake<R.wakeTime)continue
-   const direct=visible(e,p)
-   if(range<=R.swipeDistance&&direct){
-    e.a=Math.atan2(p.x-e.x,e.y-p.y)
-    if(e.attack<=now){
-     e.attack=now+R.swipeCooldown;p.hp=Math.max(0,p.hp-roll(R.swipeDamage));p.hit=now+.45
+   if(now-e.awake<R.wakeTime){e.mode='waking';continue}
+   if(e.bite){
+    if(now<e.bite)continue
+    const victim=state.players[e.victim]
+    if(victim.hp&&!victim.climb&&dist(e,victim)*R.metres<=R.swipeDistance&&visible(e,victim)&&facing(e,victim)>=0){
+     victim.hp=Math.max(0,victim.hp-roll(R.swipeDamage));victim.hit=now+.45
     }
-    continue
+    e.bite=0;e.snap=now;e.attack=now+R.swipeCooldown
+   }
+   if(now<(e.snap??-1)+R.recovery){e.mode=now-e.snap<.16?'bite':'recover';continue}
+   const chase=target&&target.d[t]<=4*sense
+   let p,d
+   if(chase){
+    p=target.p;d=target.d
+    if(dist(p,e)*R.metres<=R.swipeDistance&&visible(e,p)){
+     e.a=Math.atan2(p.x-e.x,e.y-p.y)
+     if(e.attack<=now){
+      e.bite=now+R.windup;e.victim=state.players.indexOf(p);e.mode='windup'
+     }else e.mode='recover'
+     continue
+    }
+    e.mode='chase'
+   }else{
+    e.mode='patrol'
+    if(e.waypoint==null||dist(e,center(e.waypoint))<.04){
+     const choices=neighbors[t].filter(k=>k!==e.lastTile)
+     e.lastTile=t;e.waypoint=choices[Math.floor(rand()*choices.length)]??neighbors[t][0]
+    }
+    p=center(e.waypoint);d=distances(e.waypoint,false)
    }
    // Follow cell centres when turning. Validate both axes even on a direct chase.
    const next=neighbors[t].find(k=>d[k]===d[t]-1)
    let goal=t===tile(p)?p:center(next)
    const mid=center(t)
    if(t!==tile(p)&&Math.abs(goal.x-e.x)>.01&&Math.abs(goal.y-e.y)>.01)goal=mid
-   const len=dist(e,goal)||1,speed=Math.min(1,dt*R.speed*R.pursuit/len)
+   const len=dist(e,goal)||1,speed=Math.min(1,dt*R.speed*R.pursuit*(chase?1:.65)*(state.key?1.35:1)/len)
    e.a=Math.atan2(goal.x-e.x,e.y-goal.y)
    const x=e.x+(goal.x-e.x)*speed,y=e.y+(goal.y-e.y)*speed
    if(maze.clearAt(x,e.y,floor(e)))e.x=x
    if(maze.clearAt(e.x,y,floor(e)))e.y=y
   }
  }
- return {n,maze,state,beds,tick,move,focus,tile,neighbors,visible,center}
+ return {n,maze,state,beds,exitStep,tick,move,focus,tile,neighbors,visible,center}
 }

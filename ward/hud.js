@@ -26,6 +26,11 @@ export function hud(game,index,duo){
    if(!s.map&&!seen.has(t))continue
    c.fillText(maze.shafts.has(t)?'↑':maze.shafts.has(t-n*n)?'↓':'',(x+.5)*u,(y+.65)*u)
   }
+  c.font='bold '+(n===5?18:14)+'px monospace'
+  for(const room of maze.rooms)if(room.z===z){
+   const visited=seen.has(Math.floor(room.x)+Math.floor(room.y)*n+z*n*n)
+   if(s.map||visited)c.fillText(room.name,room.x*u,room.y*u,u*1.7)
+  }
   if(!z)c.fillText('EXIT',maze.px*u,451)
   for(const q of [duo&&s.players[1-index],p]){
    if(!q||!q.hp||floor(q)!==z)continue
@@ -45,11 +50,6 @@ export function hud(game,index,duo){
   c.setTransform(1,0,0,1,62,62);c.clearRect(-62,-62,124,124)
   const ring=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
   ring(0,0,60,'#04120acc');ring(0,0,3,'white')
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   if(!s.map&&!seen.has(x+y*n+z*n*n)){
-    c.fillStyle='#292d2b99';c.fillRect(x*u,y*u,u,u)
-   }
-  }
   c.strokeStyle='#94efaa99';c.beginPath();c.arc(0,0,s.time*29%60,0,7);c.stroke()
   c.rotate(-p.a)
   for(const o of [...s.items,...s.enemies]){
@@ -60,15 +60,21 @@ export function hud(game,index,duo){
  return (p,slot,status)=>{
   const z=floor(p),t=s.time
   $('timer').textContent=clock(t);$('floor').textContent='F '+(z+1)+' / '+n
-  $('hp').textContent=p.hp+' HP';$('health').value=p.hp
+  $('hp').textContent=Math.ceil(p.hp)+' HP';$('health').value=p.hp
   $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+' · H NOTES'+' · M MAP'+(duo?' · ENTER CHAT':'')
-  $('damage').style.opacity=Math.max(0,(p.hit-t)*2)
-  $('list').textContent=s.key?'Master Ward Key':s.books.join(' • ')||'No relics yet'
+  const critical=p.hp<35?(1-p.hp/100)*(.6+.23*Math.sin(t*9)):0
+  $('damage').style.opacity=Math.max(critical,(p.hit-t)*2)
+  $('health').style.accentColor=critical?'#ed5348':'#a3e0ba'
+  const count=s.key?3:s.books.filter(k=>relics.slice(0,3).includes(k)).length
+  const tasks=[[count===3,'Recover books ('+count+'/3)'],[s.key||s.books.includes(relics[3]),'Collect the blood crystal'],
+   [s.alarm,s.enemies[0].hp?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Return to the F1 exit · Lockdown']]
+  $('task').textContent='TASK: '+tasks.find(([done])=>!done)[1]
+  $('list').textContent=tasks.map(([done,label])=>(done?'✓ ':'□ ')+label).join('\n')
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
-  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind):ladder?'Touch ladder · look 60° '+ladder:''
+  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
   $('message').textContent=!p.hp?'Signal lost · Partner still alive':status||(p.until>t?p.notice:'')
-  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?'Pipe'+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
+  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe')+(p.swing>t?' '+Math.ceil(p.swing-t)+'s':''):'—','Bandage ×'+p.wraps,'Hands']
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}
   if(!s.map)for(const q of s.players.slice(0,duo?2:1)){
