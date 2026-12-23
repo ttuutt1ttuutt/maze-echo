@@ -92,7 +92,7 @@ function figure(g,variant,boss=false,witch=false){
  const skin=witch?0x98826b:[0x899583,0xa59980,0x999184][variant%3]
  const cloth=witch?0x302237:boss?0x634234:[0x81948d,0x81806a,0x706666][variant%3]
  const eye=lit(boss?0xff712f:witch?0xa1ffdb:0xd3d7ad)
- const body=group(g),head=group(body,0,.505,0),arms=[],legs=[]
+ const body=group(g),head=group(body,0,.505,0),arms=[],legs=[],knees=[]
  oval(body,cloth,0,.34,0,.096,.134,.065)
  mesh(body,new T.CylinderGeometry(.078,witch?.155:.1,witch?.37:.17,16),cloth,0,witch?.21:.3,0,1,1,.75)
  for(let j=-3;j<=3;j++)oval(body,cloth,j*.022,.3,-.055+.002*j*j,.009,.088,.009).rotation.z=j*.08
@@ -114,8 +114,18 @@ function figure(g,variant,boss=false,witch=false){
   for(let i=-2;i<=2;i++)oval(arm,skin,i*.009,-.24,-.005,.004,.027,.005)
   const leg=group(body,s*.045,.246,0);legs.push(leg)
   oval(leg,cloth,0,-.058,0,.04,.086,.045)
-  oval(leg,skin,0,-.17,0,.025,.068,.032)
-  oval(leg,black,0,-.223,-.014,.033,.024,.059)
+  const knee=group(leg,0,-.118,0)
+  knees.push(knee)
+  oval(knee,skin,0,0,-.005,.029,.03,.03)
+  oval(knee,skin,0,-.052,0,.025,.068,.032)
+  oval(knee,black,0,-.105,-.014,.033,.024,.059)
+  if(!witch){
+   oval(head,skin,s*.025,.032,-.055,.027,.01,.012).rotation.z=s*.23
+   oval(head,skin,s*.034,-.005,-.051,.019,.014,.011)
+   oval(head,0x352921,s*.007,-.016,-.073,.004,.002,.003)
+   oval(body,skin,s*.039,.443,-.04,.047,.008,.013).rotation.z=s*.25
+   oval(arm,skin,0,-.111,.003,.026,.029,.027)
+  }
  }
  if(witch||variant%2){
   oval(head,black,0,.07,.009,.069,.043,.069)
@@ -150,7 +160,7 @@ function figure(g,variant,boss=false,witch=false){
   oval(head,cloth,0,.071,0,.143,.012,.129)
   oval(body,eye,0,.392,-.076,.012,.019,.01)
  }
- return {body,arms,legs,head}
+ return {body,arms,legs,knees,head}
 }
 function prop(g,k){
  const red=0x852b23
@@ -247,12 +257,14 @@ function survivor(scene){
   const model=group(grip)
   prop(model,k)
   model.children.at(-1).visible=false // remove the world pickup glint
-  model.scale.setScalar(i===1?.85:.55)
-  model.rotation.y=i===1?.32:Math.PI/2
-  model.position.set(0,i===1?.075:.035,i===0?-.046:0)
+  model.scale.setScalar(i===1?.85:i===0?.72:.58)
+  model.rotation.y=i===1?.32:i===0?Math.PI/2:0
+  model.position.set(0,i===1?.075:.035,i===0?-.061:0)
   if(i===1)model.rotation.z=1.18
   return model
  })
+ const muzzle=oval(gear[0],lit(0xffe19d),.14,.025,0,.046,.019,.019)
+ const wrist=new T.Quaternion(),axis=new T.Vector3(1,0,0)
  let previous,phase=0
  return function pose(q,time,visible){
   shirt.color.set(q.color||0x4cd5bc)
@@ -279,7 +291,11 @@ function survivor(scene){
    fore.rotation.x=hold?.4:.14
    fore.rotation.z=hold?-side*.4:0
   }
-  grip.rotation.set(-1.57,0,0)
+  // Keep the barrel aligned with the view even when the elbows turn inward.
+  const hand=limbs[0]
+  grip.quaternion.copy(hand.upper.quaternion).multiply(hand.fore.quaternion).invert()
+   .multiply(wrist.setFromAxisAngle(axis,slot===0?q.pitch+recoil:slot===1?swing*2:0))
+  muzzle.visible=recoil>.06
  }
 }
 
@@ -432,7 +448,9 @@ export function renderer(canvas,game,code){
    }
    f.arms.forEach((arm,j)=>{
     arm.rotation.x=stun?0:rise*(1.08+.29*swing*(j?1:-1)+(e.attack-time>1.22?.7:0))
-    f.legs[j].rotation.x=u===1&&!stun?swing*.27*(j?1:-1):0
+    const stride=u===1&&!stun&&e.attack<=time?swing*(j?1:-1):0
+    f.legs[j].rotation.x=.17+stride*.35
+    f.knees[j].rotation.x=-.12-.5*Math.max(0,-stride)
    })
   })
   const q=state.players[1-index]

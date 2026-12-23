@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id)
-export function chat(profile){
+export function chat(profile,host){
  let sent=[],received=0
  function line(text,color='#ffe4a7'){
   const row=document.createElement('div')
@@ -15,14 +15,14 @@ export function chat(profile){
   if(!text)return
   sent.push({number:(sent.at(-1)?.number||0)+1,text,action})
   sent=sent.slice(-8)
-  line(profile.name+(action?' ':' · ')+text,action?undefined:profile.color)
+  line(profile.name+(action?(host?' (host) ':' '):' · ')+text,action?undefined:profile.color)
  }
  function receive(other,messages){
   if(!Array.isArray(messages))return
   for(const m of messages.slice(-8)){
    if(!Number.isSafeInteger(m?.number)||m.number<=received||typeof m.text!=='string')continue
    received=m.number
-   line(other.name+(m.action?' ':' · ')+m.text.slice(0,180),m.action?undefined:other.color)
+   line(other.name+(m.action?(host?' ':' (host) '):' · ')+m.text.slice(0,180),m.action?undefined:other.color)
   }
  }
  function toggle(submit){

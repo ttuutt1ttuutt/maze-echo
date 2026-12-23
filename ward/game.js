@@ -132,7 +132,7 @@ export function createWard(code,n){
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
-  tell(p,k+(k==='Hospital map'?' · M to unfold':''))
+  tell(p,k+(k==='Hospital map'?' · All floors revealed':''))
  }
  function use(p){
   const now=state.time

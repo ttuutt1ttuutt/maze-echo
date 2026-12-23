@@ -1,11 +1,14 @@
 // Each step has a sequence number. The host applies it once, even when
 // successive packets overlap. Replay only unacknowledged motion on the guest.
 export function motion(game){
- let seq=0,ack=0,budget=.5,last=performance.now()
+ let queuedTime=0,seq=0,ack=0,budget=.5,last=performance.now()
  const pending=[]
  const player=()=>game.state.players[1]
  function predict(input,dt){
-  if(pending.length>=160)return
+  // Bound prediction by elapsed time so high refresh rates get the same
+  // tolerance for delayed acknowledgements as slower displays.
+  if(queuedTime>=3||pending.length>=1500||!(dt>0&&dt<=.04))return
+  queuedTime+=dt
   const step={...input,dt,seq:++seq}
   pending.push(step)
   game.move(player(),step,dt,true)
@@ -13,7 +16,7 @@ export function motion(game){
  function reconcile(state,confirmed){
   if(!Number.isSafeInteger(confirmed)||confirmed<ack||confirmed>seq)return
   ack=confirmed
-  while(pending.length&&pending[0].seq<=ack)pending.shift()
+  while(pending.length&&pending[0].seq<=ack)queuedTime-=pending.shift().dt
   Object.assign(game.state,state)
   for(const step of pending)game.move(player(),step,step.dt,true)
  }
@@ -30,5 +33,5 @@ export function motion(game){
    budget-=i.dt;ack=i.seq
   }
  }
- return {predict,reconcile,apply,steps:()=>pending.slice(0,80),ack:()=>ack}
+ return {predict,reconcile,apply,steps:()=>pending.slice(0,160),ack:()=>ack}
 }

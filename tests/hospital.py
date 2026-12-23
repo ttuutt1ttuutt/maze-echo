@@ -27,8 +27,10 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
+    a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
+    assert a.input_value("#nickname")=="Alex"
     if "--relay" in sys.argv:
         a.fill("#nickname","Sam")
         a.select_option("#shirt","#65a4ff")
@@ -45,6 +47,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         a.click("#solo")
     for t in pages:
         t.wait_for_function("document.querySelector('#hp').textContent.includes('HP')")
+        t.wait_for_selector("#paper")
+        width=t.locator("#paper").bounding_box()["width"]
+        t.keyboard.press("=")
+        assert t.locator("#paper").bounding_box()["width"]>width
+        t.keyboard.press("m")
+        assert t.is_hidden("#paper")
+        t.keyboard.press("m")
+        assert t.is_visible("#paper")
         t.keyboard.press("h")
         t.wait_for_selector("#guide")
         t.keyboard.press("h")

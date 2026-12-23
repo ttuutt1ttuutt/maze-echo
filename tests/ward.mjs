@@ -6,6 +6,12 @@ import {runInThisContext} from 'node:vm'
 import {createWard,floor,dist} from '../ward/game.js'
 import {rules,relics} from '../ward/config.js'
 runInThisContext(readFileSync('maze.js','utf8'))
+// One second without an acknowledgement must not freeze a 240 Hz client.
+{
+ const game=createWard('fast-screen',5),client=motion(game)
+ for(let i=0;i<240;i++)client.predict({a:i/240,pitch:0,f:0,r:0,pick:0,use:0,slot:3},1/240)
+ assert.equal(game.state.players[1].a,239/240)
+}
 // Delay a host snapshot, then deliver duplicate inputs and an old snapshot.
 {
  const host=createWard('sync',5),guest=createWard('sync',5)

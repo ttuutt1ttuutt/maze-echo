@@ -15,12 +15,12 @@ function identity(){
  const name=$('nickname').value.trim()||(host?'Player 1':'Player 2')
  profile={name,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
  try{
-  localStorage.setItem('ward-name',$('nickname').value)
+  localStorage.setItem('maze-player',$('nickname').value.trim())
   localStorage.setItem('ward-shirt',$('shirt').value)
  }catch{}
 }
 try{
- $('nickname').value ||= localStorage.getItem('ward-name')||''
+ $('nickname').value ||= localStorage.getItem('maze-player')??localStorage.getItem('ward-name')??''
  $('shirt').value ||= localStorage.getItem('ward-shirt')||''
  $('zoom').value=localStorage.getItem('ward-zoom')||185
 }catch{}
@@ -45,10 +45,10 @@ function start(){
   Object.assign(game.state.players[host?0:1],profile)
   if(duo){
    network=motion(game)
-   log=chat(profile)
+   log=chat(profile,host)
    Object.assign(game.state.players[host?1:0],partner)
-   log.line(profile.name+' joined the ward')
-   log.line(partner.name+' joined the ward')
+   log.line(profile.name+(host?' (host)':'')+' joined the ward')
+   log.line(partner.name+(host?'':' (host)')+' joined the ward')
   }
  }catch(e){
   console.error(e);notify('Unable to load the ward. Enable WebGL and reload.');return
@@ -137,7 +137,6 @@ document.onkeydown=e=>{
  if(e.repeat)return
  if(k==='l'&&!inspect()){toggleLock();return}
  if(k==='m'){
-  if(!game.state.map)return notify('Find the map on floor 1')
   $('paper').hidden=!$('paper').hidden
   return
  }
