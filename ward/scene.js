@@ -291,8 +291,8 @@ function prop(g,k){
 
 }
 // A separate civilian rig keeps patient materials and poses off the co-op partner.
-function modelIndex(p,slot){
- return slot===3?-1:slot!==1?slot:p.tool==='Crowbar'?3:p.tool==='IV stand'?4:1
+function modelIndex(p){
+ return ['Revolver','Medical pipe','Bandage','Crowbar','IV stand'].indexOf(p.bag[p.slot]?.kind)
 }
 function survivor(scene){
  const root=group(scene),body=group(root),shirt=fabric(0x4cd5bc),skin=0xca906b,hair=0x382722
@@ -372,8 +372,8 @@ function survivor(scene){
   phase+=walked*12
   previous={x:q.x,y:q.y}
   const stride=q.climb?Math.sin(time*11):walked>.0001?Math.sin(phase):0
-  const slot=[q.gun,q.pipe,q.wraps>0][q.slot]?q.slot:3
-  gear.forEach((m,i)=>m.visible=i===modelIndex(q,slot))
+  const model=modelIndex(q),slot=model<0?3:model>2?1:model
+  gear.forEach((m,i)=>m.visible=i===model)
   root.position.set(q.x,q.z-.5,q.y);root.rotation.y=-q.a
   body.position.y=Math.abs(stride)*.009+Math.sin(time*3)*.002
   head.rotation.x=q.pitch*.65
@@ -909,12 +909,13 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   }
   shown=game.maze.clearAt(next.x,next.y,floor(next))?next:q
   friend(shown,time,duo&&q.hp>0&&dist(shown,p)>.22&&game.visible(p,shown))
-    held.forEach((o,i)=>o.visible=i===modelIndex(p,p.slot)&&[p.gun,p.pipe,p.wraps>0][p.slot])
+  const model=modelIndex(p)
+  held.forEach((o,i)=>o.visible=i===model)
   held.forEach(g=>g.userData.hand.visible=g.visible)
-  arm.position.set(p.slot===0?.019:-.008,p.slot===0?-.03:-.018,p.slot===0?.051:0)
+  arm.position.set(model===0?.019:-.008,model===0?-.03:-.018,model===0?.051:0)
   arm.visible=held.some(m=>m.visible)
   sleeve.color.set(p.color||0x477672).multiplyScalar(.45)
-  const strike=p.slot===1?swingPhase(p.swing-time):0
+  const strike=[1,3,4].includes(model)?swingPhase(p.swing-time):0
   hands.position.set(.144-.24*strike,-.158+.7*bob+breathe-.069*strike,-.37-.068*Math.abs(strike)+recoil*.05)
   hands.rotation.set(.39*recoil-.85*strike,.89*strike,.57*strike)
   r.setRenderTarget(tape);r.render(scene,camera)

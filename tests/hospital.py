@@ -33,14 +33,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.02"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.03"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.02"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.03"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -103,16 +103,17 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         b.keyboard.type("Meet by the ladder")
         b.keyboard.press("Enter")
         a.wait_for_function("document.getElementById('log').textContent.includes('Jo · Meet by the ladder')")
-    # The full map pickup grants hints only. Detect the test pickup at
+    # Before finding the map, detect the test pickup at
     # two cells when the pulse crosses it, without drawing it on the map.
     a.goto(url+"hospital.html")
     a.evaluate("""async()=>{
       const {createWard}=await import('./ward/game.js'),{hud}=await import('./ward/hud.js')
+      document.getElementById('game').hidden=false
       const game=createWard('scanner',5),s=game.state,p=s.players[0]
       p.color='#65a4ff'
       s.radar=true
       s.items=[{...p,id:'gold',kind:'Revolver',y:p.y-2},{...p,id:'witch',kind:'Witch'}]
-      const draw=hud(game,0,false),plan=document.getElementById('plan')
+      const draw=hud(game,0,false,t=>window.marked=t),plan=document.getElementById('plan')
       const ctx=document.getElementById('radar').getContext('2d')
       const echo=()=>ctx.getImageData(62,34,1,1).data[0]
       draw(p,3,'')
@@ -122,8 +123,20 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
       s.time=1.2;draw(p,3,'')
       if(echo()<120||before!==plan.toDataURL())throw Error('Radar sweep failed')
       s.map=true;draw(p,3,'')
-      if(before!==plan.toDataURL())throw Error('Map revealed unvisited cells')
+      if(before===plan.toDataURL())throw Error('Map failed to reveal floor')
+      const full=plan.toDataURL()
+      document.getElementById('dimension').click()
+      draw(p,3,'')
+      if(full===plan.toDataURL())throw Error('No 3D projection')
+      document.getElementById('above').click()
+      draw(p,3,'')
+      if(document.getElementById('level').textContent!=='F2')throw Error('Floor selection')
     }""")
+    # In the angled stack the selected second floor is below canvas center.
+    plan=a.locator('#plan')
+    rect=plan.bounding_box()
+    a.mouse.click(rect['x']+rect['width']/2,rect['y']+rect['height']*288.5/480)
+    assert a.evaluate('window.marked')==37
     assert not errors,errors
     print("Hospital browser checks passed")
     server.shutdown()

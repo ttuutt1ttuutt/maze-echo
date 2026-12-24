@@ -100,7 +100,7 @@ for(const k of relics.slice(0,4))take(k)
 s.enemies.slice(1).forEach(e=>e.hp=0)
 Object.assign(p,{x:boss.x,y:boss.y+.08,z:boss.z,hp:100})
 input.slot=0
-while(boss.hp>0&&p.ammo){input.use++;tick(8)}
+while(boss.hp>0&&p.bag[0].rounds){input.use++;tick(8)}
 assert.equal(boss.hp,0)
 const eye=s.items.find(o=>o.kind===relics[4])
 assert(eye&&dist(eye,boss)===0)
@@ -123,7 +123,7 @@ const startRange=dist(mob,h)
 advance(1)
 assert(Math.abs(startRange-dist(mob,h)-.05*rules.speed*.4)<1e-8)
 advance(6)
-h.pipe=true;control.slot=1;control.use++
+h.bag[1]={kind:'Medical pipe',count:1};control.slot=1;control.use++
 advance(1)
 const before=dist(mob,h),swung=h.swing
 assert.equal(mob.stun,a.time+rules.stun)
@@ -135,14 +135,14 @@ assert(h.hp>=70&&h.hp<=75)
 const wounded=h.hp
 advance(10)
 assert.equal(h.hp,wounded)
-control.slot=2;h.wraps=1;control.use++;advance(1)
-assert(h.hp===100&&h.wraps===0)
+control.slot=2;h.bag[2]={kind:'Bandage',count:1};control.use++;advance(1)
+assert(h.hp===100&&!h.bag[2])
 const left=arena.neighbors.findIndex((v,i)=>i%5<4&&!v.includes(i+1))
 Object.assign(h,arena.center(left));Object.assign(mob,arena.center(left+1))
 assert(!arena.visible(h,mob))
-h.gun=true;h.ammo=2;control.slot=0;control.a=Math.PI/2;control.use++
+h.bag[0]={kind:'Revolver',rounds:2,count:1};control.slot=0;control.a=Math.PI/2;control.use++
 advance(1)
-assert(h.ammo===1&&mob.hp===1)
+assert(h.bag[0].rounds===1&&mob.hp===1)
 console.log('Wake-up, stun, healing, swipe cooldown and blocked shots passed')
 
 // Both ladder orientations work with W. Holding W at the landing must
@@ -208,20 +208,40 @@ console.log('Hearing escalation and extraction patrol speed passed')
  const world=createWard('exchange',8),state=world.state,me=state.players[0]
  const keys={a:0,pitch:0,f:0,r:0,slot:0,pick:0,use:0,drop:0}
  const run=frames=>{while(frames--)world.tick(.025,[keys])}
- Object.assign(me,{gun:true,ammo:7})
+ me.bag[0]={kind:'Revolver',rounds:7,count:1}
  keys.drop++;run(1)
  const gun=state.items.find(o=>o.id.startsWith('drop-'))
- assert(gun.flight&&gun.height>0&&gun.rounds===7&&!me.gun&&!me.ammo)
+ assert(gun.flight&&gun.height>0&&gun.rounds===7&&!me.bag[0])
  run(65)
  assert(!gun.flight&&!gun.height&&world.maze.clearAt(gun.x,gun.y,floor(gun)))
  assert(gun.y<me.y)
  Object.assign(me,{x:gun.x,y:gun.y+.08})
  keys.pick++;run(1)
- assert(me.gun&&me.ammo===7&&!state.items.includes(gun))
+ assert(me.bag[0].rounds===7&&!state.items.includes(gun))
  const spare=state.items.find(o=>o.kind==='Revolver')
  Object.assign(me,{x:spare.x,y:spare.y+.05,z:spare.z})
  keys.pick++;run(1)
- assert(me.error&&me.notice.includes('Inventory full')&&state.items.includes(spare)&&me.ammo===7)
+ assert.equal(me.bag[1].rounds,spare.rounds)
+ keys.slot=1;keys.use++;run(1)
+ assert.equal(me.bag[1].rounds,spare.rounds-1)
+ assert.equal(me.bag[0].rounds,7)
+ keys.slot=0;keys.drop++;run(1)
+ assert(!me.bag[0]&&me.bag[1].kind==='Revolver')
+ function collect(kind){
+  const o={kind,x:me.x,y:me.y-.04,z:me.z}
+  state.items.unshift(o)
+  keys.pick++;run(1)
+  return o
+ }
+ collect('Crowbar');collect('Medical pipe')
+ assert.deepEqual(me.bag.map(o=>o.kind),['Crowbar','Revolver','Medical pipe'])
+ const extra=collect('Bandage')
+ assert(me.error&&me.notice.includes('Inventory full')&&state.items.includes(extra))
+ keys.slot=0;keys.drop++;run(1)
+ keys.pick++;run(1)
+ assert.equal(me.bag[0].kind,'Bandage')
+ collect('Bandage')
+ assert.equal(me.bag[0].count,2)
  const book=state.items.find(o=>o.mount&&relics.includes(o.kind))
  Object.assign(me,world.center(world.tile(book)))
  keys.a=book.side*Math.PI/2
@@ -249,7 +269,8 @@ console.log('Hearing escalation and extraction patrol speed passed')
  const keys={...control,a:-Math.PI/4,slot:1,use:0}
  world.tick(.04,[keys])
  assert(e.x>.5&&Math.abs(e.x-e.y)<1e-6)
- Object.assign(me,{pipe:true,x:e.x+.29,y:e.y+.29})
+ me.bag[1]={kind:'Medical pipe',count:1}
+ Object.assign(me,{x:e.x+.29,y:e.y+.29})
  keys.use++;world.tick(.04,[keys])
  assert.equal(e.hp,0);assert.equal(e.mode,'dead');assert(e.died>0)
 }
@@ -257,7 +278,7 @@ console.log('Drops, inventory limits, direct shelf pickups, wall beds, diagonal 
 
 for(const distance of [.6,1.5,2.2])for(const angle of [Math.PI,Math.PI/2]){
  const g=createWard('crawler',8),{players,enemies}=g.state,p=players[0],e=enemies[1]
- Object.assign(p,{gun:true,ammo:3})
+ p.bag[0]={kind:'Revolver',rounds:3,count:1}
  Object.assign(e,{x:p.x,y:p.y-distance,z:p.z,hp:3,crawl:true,a:angle,awake:-3})
  const keys={...control,a:0,pitch:-Math.atan2(.24,distance),slot:0,use:1}
  const origin=p.y
@@ -265,7 +286,7 @@ for(const distance of [.6,1.5,2.2])for(const angle of [Math.PI,Math.PI/2]){
  assert.equal(e.hp,2)
  assert(p.y>origin)
  g.tick(.02,[{...keys,use:2}])
- assert.equal(p.ammo,2)
+ assert.equal(p.bag[0].rounds,2)
 }
 for(const n of [5,8,12,16]){
  const g=createWard('carts',n)
@@ -301,3 +322,21 @@ for(const crawl of [true,false]){
  assert(body.position.equals(settled))
 }
 console.log('Standing and crawling ragdolls settle and stay on the floor')
+
+{
+ const host=createWard('flags',5),guest=createWard('flags',5)
+ const client=motion(guest),server=motion(host)
+ const map=host.state.items.find(o=>o.kind==='Hospital map')
+ Object.assign(host.state.players[1],{x:map.x,y:map.y+.04,z:map.z})
+ for(const mark of [1,2]){
+  client.predict({...input,slot:3,f:0,pick:1,use:0,mark,flag:74},.02)
+  server.apply(client.steps())
+  server.apply(client.steps())
+  client.reconcile(structuredClone(host.state),server.ack())
+  for(const g of [host,guest]){
+   assert(g.state.map)
+   assert.deepEqual(g.state.flags,mark===1?[74]:[])
+  }
+ }
+}
+console.log('Guest map pickup and shared flag placement/removal passed')

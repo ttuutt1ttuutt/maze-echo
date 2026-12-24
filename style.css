@@ -103,3 +103,15 @@ meter{width:11vw;accent-color:#a3e0ba}
 #task{font-size:.9em;color:#ffefd2}
 #quest{font-size:.77em}
 @media(max-width:940px){#game #bar{bottom:1%;font-size:11px}#vitals{bottom:10%}#game #prompt{font-size:13px}}
+
+#game #paper{pointer-events:auto;min-width:128px}
+#game #paper.cube{width:min(calc(var(--size,185px) + 140px),47vw,61vh)}
+#plan{touch-action:none;cursor:crosshair}
+.cube #plan{cursor:grab}
+.cube #plan:active{cursor:grabbing}
+#planTools{display:flex;padding:3px 4px 5px;gap:2px}
+#planTools button{flex:1;min-width:0;padding:4px 0;border:0;background:#45352019;color:#382b19;font:bold 13px monospace;letter-spacing:0;cursor:pointer}
+#planTools #level{flex:1.7}
+#planTools #dimension{background:#32473f;color:#fff6dc}
+#planTools button:hover{background:#996b42;color:white}
+#planTools button:disabled{opacity:.4;cursor:default}

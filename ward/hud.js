@@ -1,32 +1,13 @@
+import {hospitalPlan} from './plan.js'
 import {floor,dist} from './game.js'
-import {equipment,relics,rules as R} from './config.js'
+import {relics} from './config.js'
 const $=id=>document.getElementById(id)
 const clock=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
-export function hud(game,index,duo){
- const seen=new Set(),edges=new Set()
+export function hud(game,index,duo,mark=()=>{}){
+ const plan=hospitalPlan(game,duo,mark)
  const {maze,n,state:s}=game
- const bars=equipment.map(()=>{const el=document.createElement('span');$('bar').append(el);return el})
- function map(p,z){
-  const c=$('plan').getContext('2d'),u=430/n
-  c.setTransform(1,0,0,1,25,25);c.clearRect(-25,-25,480,480)
-  c.strokeStyle='#352e29';c.lineWidth=3
-  for(const id of edges){
-   const [x,y,v,f]=id.split(',').map(Number)
-   if(f!==z||!maze.walls.has(id))continue
-   c.beginPath();c.moveTo(x*u,y*u);c.lineTo((x+1-v)*u,(y+v)*u);c.stroke()
-  }
-  c.textAlign='center';c.font='bold 23px cursive';c.fillStyle='#703625'
-  for(let x=0;x<n;x++)for(let y=0;y<n;y++){
-   const t=x+y*n+z*n*n
-   if(!seen.has(t))continue
-   c.fillText(maze.shafts.has(t)?'↑':maze.shafts.has(t-n*n)?'↓':'',(x+.5)*u,(y+.65)*u)
-  }
-  for(const q of [duo&&s.players[1-index],p]){
-   if(!q||!q.hp||floor(q)!==z)continue
-   c.save();c.translate(q.x*u,q.y*u);c.rotate(q.a);const scale=Math.min(1,10/n);c.scale(scale,scale)
-   c.fillStyle=q.color;c.strokeStyle='#121716';c.lineWidth=5;c.beginPath()
-   c.moveTo(0,-19);c.lineTo(-13,13);c.lineTo(0,8);c.lineTo(13,13);c.closePath();c.stroke();c.fill();c.restore()
-  }
+ const bars=[1,2,3,4].map(()=>{const el=document.createElement('span');$('bar').append(el);return el})
+ function hintsForMap(){
   if(!s.map)return
   const hints=[...relics,'Chest key'].map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
   const witch=s.items.find(o=>o.kind==='Witch'),boss=s.enemies.find(e=>e.boss)
@@ -86,19 +67,12 @@ export function hud(game,index,duo){
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
   $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
   $('message').textContent=!p.hp?'Signal lost · Partner still alive':status
-  const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe'):'—','Bandage '+p.wraps+'/3','Hands']
+  const contents=p.bag.map(o=>!o?'—':o.kind==='Revolver'?'Gun '+o.rounds:o.kind==='Bandage'?'Bandage '+o.count+'/3':o.kind)
+  contents.push('Hands')
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}
-  for(const q of s.players.slice(0,duo?2:1)){
-   if(q.climb)continue
-   for(const t of [...(q.trail||[]),game.tile(q)]){
-    if(seen.has(t))continue
-    seen.add(t)
-    const cell=game.center(t)
-    for(let k=0;k<4;k++)edges.add(maze.edge(Math.floor(cell.x),Math.floor(cell.y),k,floor(cell)))
-   }
-  }
-  if(!$('paper').hidden||!$('guide').hidden)map(p,z)
+  plan(p)
+  if(!$('guide').hidden)hintsForMap()
   if(duo){
    const q=s.players[1-index]
    $('partner').style.color=q.color

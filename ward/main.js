@@ -27,6 +27,7 @@ try{
  for(const id of ['outfit','accessory'])$(id).value=localStorage.getItem('ward-'+id)||$(id).value
  zoom=Number(localStorage.getItem('ward-zoom'))||185
 }catch{}
+function flag(t){local.mark=(local.mark||0)+1;local.flag=t}
 function resize(){
  zoom=Math.max(120,Math.min(360,zoom))
  $('paper').style.setProperty('--size',zoom+'px')
@@ -60,7 +61,7 @@ function start(){
    if(!renderer||!canvas.getContext('webgl2')&&!canvas.getContext('webgl'))useBasic('WebGL unavailable')
    else render=renderer(canvas,game,code,()=>sound?.scare(),level=>sound?.buzz(level))
   }catch(error){useBasic(error)}
-  display=hud(game,host?0:1,duo)
+  display=hud(game,host?0:1,duo,flag)
   Object.assign(game.state.players[host?0:1],profile)
   log=chat(profile,host,duo)
   if(!duo)log.line('Entered Ward 13 · E to pick up items or use switches')
@@ -171,6 +172,9 @@ document.onkeydown=e=>{
  if(k.startsWith('arrow'))e.preventDefault()
  if(e.repeat)return
  if(k==='l'&&!inspect()){toggleLock();return}
+ if(k==='c'&&!inspect()){
+  $('paper').hidden=false;$('dimension').click();return
+ }
  if(k==='m'){
   $('paper').hidden=!$('paper').hidden
   return
@@ -187,6 +191,7 @@ document.onkeydown=e=>{
  if(k==='b'){muted=!muted;sound?.mute(muted);notify(muted?'Audio off':'Audio on')}
  if(inspect())return
  keys.add(k)
+ if(k==='f')flag(game.tile(game.state.players[host?0:1]))
  if(k==='e')local.pick++
  if(k==='q')local.drop++
  if(/^[1-4]$/.test(k))local.slot=Number(k)-1
@@ -217,7 +222,7 @@ document.onpointermove=e=>{
 }
 function cycle(direction){
  if(!active||inspect()||game.state.end)return
- const p=game.state.players[host?0:1],available=[p.gun,p.pipe,p.wraps,true]
+ const p=game.state.players[host?0:1],available=[...p.bag,true]
  for(let j=1;j<=4;j++){
   const next=(local.slot+direction*j+4)%4
   if(available[next]){local.slot=next;return}

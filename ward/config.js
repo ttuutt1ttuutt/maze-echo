@@ -10,4 +10,3 @@ export const rules = Object.freeze({
   shotDamage: 1, shotDelay: .16, swingTime: .47, stun: .08, reach: 2.7
 })
 export const relics=['Codex of Ash','Tome of Hollow Veins','Scripture of the Blind Ward','Aetherial Blood Crystal',"Dr. Vance’s Severed Eye"]
-export const equipment=['Revolver','Medical pipe','Bandage','Empty hands']

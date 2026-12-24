@@ -188,8 +188,8 @@ export function createWard(code,n){
    panel.lights.push(lights.splice(Math.floor(powerRand()*lights.length),1)[0])
  }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
- const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
- const state={players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
+ const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,bag:[null,null,null],reserve:0,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
+ const state={players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,flags:[],radar:false,end:''}
  const tell=(p,text,error=false)=>{
   p.notice=text;p.until=state.time+3;p.error=error;p.event=(p.event||0)+1
   p.history=[...(p.history||[]),{i:p.event,text,error}].slice(-6)
@@ -232,31 +232,50 @@ export function createWard(code,n){
    else{state.books=[];state.key=true;tell(p,'Master Ward Key · Return to the exit on floor 1')}
    return
   }
-  if(tools.includes(k)&&p.pipe||k==='Revolver'&&p.gun||k==='Bandage'&&p.wraps>=3)
-   return tell(p,'Inventory full · Select the occupied slot and press Q to drop',true)
+  if(tools.includes(k)||k==='Revolver'||k==='Bandage'){
+   const slot=storeItem(p,{kind:k,rounds:o.rounds,count:1})
+   if(slot<0)return tell(p,'Inventory full · Select a slot and press Q to drop',true)
+   p.slot=slot
+  }
   if(relics.includes(k))state.books.push(k)
   if(k==='Hospital map')state.map=true
   if(k==='Radar')state.radar=true
-  if(k==='Bandage'){p.wraps++;p.slot=2}
   if(k===relics[4])state.alarm=true
-  if(tools.includes(k)){p.pipe=true;p.tool=k;p.slot=1}
-  if(k==='Revolver'){p.gun=true;p.ammo+=o.rounds;p.slot=0}
   if(k==='Ammunition'){
-   // Hand spare rounds to the armed partner if only one person has a gun.
-   const recipient=p.gun?p:state.players.find(q=>q.hp&&q.gun)||p
-   recipient.ammo+=o.rounds
+   const recipient=gun(p)?p:state.players.find(q=>q.hp&&gun(q))||p
+   const weapon=gun(recipient)
+   if(weapon)weapon.rounds+=o.rounds
+   else recipient.reserve+=o.rounds
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
-  tell(p,'Picked up '+k+(k==='Hospital map'?' · Floor hints unlocked':''))
+  tell(p,'Picked up '+k+(k==='Hospital map'?' · Full plans unlocked · C for 3D':''))
+ }
+ function gun(p){
+  const active=p.bag[p.slot]
+  return active?.kind==='Revolver'?active:p.bag.find(o=>o?.kind==='Revolver')
+ }
+ function storeItem(p,item){
+  if(item.kind==='Bandage'){
+   const stack=p.bag.findIndex(o=>o?.kind==='Bandage')
+   if(stack>=0){
+    if(p.bag[stack].count+item.count>3)return -1
+    p.bag[stack].count+=item.count
+    return stack
+   }
+  }
+  const i=p.bag.indexOf(null)
+  if(i<0)return -1
+  if(item.kind==='Revolver'){item.rounds+=p.reserve;p.reserve=0}
+  p.bag[i]=item
+  return i
  }
  let dropId=0
  function drop(p){
-  let kind,rounds
-  if(p.slot===0&&p.gun){kind='Revolver';rounds=p.ammo;p.gun=false;p.ammo=0}
-  else if(p.slot===1&&p.pipe){kind=p.tool||'Medical pipe';p.pipe=false;p.tool=null}
-  else if(p.slot===2&&p.wraps){kind='Bandage';p.wraps--}
-  else return tell(p,'Nothing equipped to drop',true)
+  const item=p.bag[p.slot]
+  if(!item)return tell(p,'Nothing equipped to drop',true)
+  const {kind,rounds}=item
+  if(--item.count===0)p.bag[p.slot]=null
   const speed=1.85*Math.cos(p.pitch)
   state.items.push({kind,rounds,id:'drop-'+(++dropId),x:p.x,y:p.y,z:p.z,height:.39,
    flight:{x:speed*Math.sin(p.a),y:-speed*Math.cos(p.a),v:.45+Math.sin(p.pitch)}})
@@ -286,16 +305,18 @@ export function createWard(code,n){
  }
  function use(p){
   const now=state.time
-  if(p.slot===2&&p.wraps){
+  const item=p.bag[p.slot]
+  if(item?.kind==='Bandage'){
    if(p.hp>=100)return tell(p,'Already at full health')
-   p.wraps--;p.hp=Math.min(100,p.hp+R.bandageHeal);p.heal=now;return
+   if(--item.count===0)p.bag[p.slot]=null
+   p.hp=Math.min(100,p.hp+R.bandageHeal);p.heal=now;return
   }
-  const fire=p.slot===0&&p.gun
+  const fire=item?.kind==='Revolver'
   if(fire){
    if(p.shot>now)return
-   if(!p.ammo)return tell(p,'Empty chamber')
-   p.ammo--;p.shot=now+R.shotDelay
-  }else if(p.slot===1&&p.pipe){
+   if(!item.rounds)return tell(p,'Empty chamber')
+   item.rounds--;p.shot=now+R.shotDelay
+  }else if(tools.includes(item?.kind)){
    p.swing=now+R.swingTime
   }else return tell(p,'Equip a collected item')
   // Sample the length of the prone torso, from the hips to the head.
@@ -331,6 +352,15 @@ export function createWard(code,n){
  function move(p,input,dt,predict=false){
   if(!p.hp)return
   p.running=input.run===true;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
+  if(!predict&&Number.isSafeInteger(input.mark)&&input.mark>(p.mark||0)){
+   p.mark=input.mark
+   const t=input.flag
+   if(Number.isInteger(t)&&t>=0&&t<n*area){
+    const i=state.flags.indexOf(t)
+    if(i>=0)state.flags.splice(i,1)
+    else state.flags.push(t)
+   }
+  }
   if(!p.climb){
    const t=tile(p),up=shafts.has(t),base=up?t:t-area,dir=up?1:-1
    const side=eastLadders.has(base)?1:-1
@@ -377,8 +407,17 @@ export function createWard(code,n){
    const fallen=state.players.find(p=>!p.hp),survivor=alive[0]
    if(!fallen.transferred){
     fallen.transferred=true
-    survivor.ammo+=fallen.ammo;fallen.ammo=0
-    survivor.tool ||= fallen.tool;survivor.gun ||= fallen.gun;survivor.pipe ||= fallen.pipe
+    const weapon=gun(survivor)
+    if(weapon)weapon.rounds+=fallen.reserve
+    else survivor.reserve+=fallen.reserve
+    fallen.reserve=0
+    fallen.bag.forEach((o,i)=>{
+     if(!o)return
+     if(storeItem(survivor,o)<0){
+      for(let j=0;j<o.count;j++)state.items.push({kind:o.kind,rounds:o.rounds,id:'drop-'+(++dropId),x:fallen.x,y:fallen.y,z:fallen.z})
+     }
+     fallen.bag[i]=null
+    })
    }
   }
   for(const p of alive)if(p.hp<100&&now-p.hit>=R.regenDelay-.45)
