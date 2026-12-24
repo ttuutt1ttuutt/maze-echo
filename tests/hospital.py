@@ -33,14 +33,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.05"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.06"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.05"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.06"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -93,7 +93,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
             const m=surfaces[name]
             if(!m.map||!m.normalMap||!m.roughnessMap)throw Error(name)
           }
-          for(const name of ['zombie_patient','witch']){
+          for(const name of ['zombie_patient','witch','survivor']){
             const rig=actor(root,name,.62)
             const bounds=new T.Box3().setFromObject(rig.body,true)
             if(Math.abs(bounds.min.y)>.001||Math.abs(bounds.max.y-.62)>.001)throw Error('Bad bind pose')
@@ -102,7 +102,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
               if(!rig.head||!rig.mixer.getRoot().animations.some(c=>c.name===clip))throw Error(clip)
             }
           }
-          for(const key of ['revolver','medical_pipe','radar','book','crystal','eye','wheelchair','gurney']){
+          for(const key of ['revolver','medical_pipe','hand','crowbar','iv_stand','radar','book','crystal','eye','wheelchair','gurney']){
             if(instance(root,key,1).children[0] instanceof T.Box3Helper)throw Error(key)
           }
           if(!(instance(root,'missing',1).children[0] instanceof T.Box3Helper))throw Error('Missing fallback')

@@ -10,7 +10,7 @@ const files={
 }
 const extras='mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
 const models=new Map(),surfaces={}
-const url=file=>new URL('./assets/'+file,import.meta.url).href
+const url=file=>new URL('./assets/'+file+'?v=13-10',import.meta.url).href
 const gltf=new GLTFLoader(),textures=new T.TextureLoader()
 async function surface(name){
  const [map,normalMap,roughnessMap]=await Promise.all(['color','normal','roughness'].map(async channel=>{

@@ -31,7 +31,7 @@ function sign(text,color='#c6cebb',back='#20312d'){
 }
 const rust=0x724835,black=0x171716
 const gear=['Revolver','Medical pipe','Bandage','Crowbar','IV stand']
-const sizes=[.145,.43,.118,.43,.5]
+const sizes=[.122,.39,.118,.39,.47]
 function modelIndex(p){return gear.indexOf(p.bag[p.slot]?.kind)}
 function survivor(scene){
  const rig=actor(scene,'survivor',.62)
@@ -58,7 +58,10 @@ function survivor(scene){
  const grip=rig.bone('HandR')||rig.body
  const items=gear.map((k,i)=>{
   const m=instance(grip,k,sizes[i]/(grip===rig.body?1:rig.model.scale.x),false)
-  m.rotation.z=-pi/2
+  if(grip!==rig.body){
+   m.rotation.set(0,pi/2,i===0?-pi/2:0,'YXZ')
+   m.position.set(0,i===0?-.225:-.093,i===0?-.048:i===2?-.018:-.232)
+  }
   return m
  })
  let last
@@ -294,10 +297,12 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  const held=gear.map((k,i)=>{
   const pivot=group(hands)
   const long=i===1||i>2
-  const m=instance(pivot,k,long?.32:i===0?.15:.085,false)
-  if(long){m.rotation.z=1.23;m.position.set(.023,.072,0)}
-  else if(i===0){m.rotation.y=1.83;m.position.set(.017,.014,-.026)}
-  instance(pivot,'hand',.21,false).position.set(.002,-.012,.016)
+  const m=instance(pivot,k,long?.32:i===0?.183:.085,false)
+  if(long){m.rotation.z=1.23;m.position.set(.027,.072,0)}
+  else if(i===0){m.rotation.y=1.88;m.position.set(-.014,.012,-.048)}
+  const hand=instance(pivot,'hand',.205,false)
+  hand.position.set(long?.003:.005,-.01,-.003)
+  hand.rotation.z=long?-.21:0
   pivot.traverse(o=>o.castShadow=false)
   return pivot
  })

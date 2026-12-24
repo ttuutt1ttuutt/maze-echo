@@ -1,6 +1,6 @@
 # Ward 13 asset checklist
 
-All files are included. The starter meshes and textures were made for this build. Replace individual files under `ward/assets/models/` without editing the simulation. Keep lowercase filenames. Serve over HTTP and reload after replacing a file.
+All files are included. See [credits and licenses](CREDITS.md) for the adapted character meshes, revolver and metal textures. Include the revolver credit when redistributing it. Replace individual files under `ward/assets/models/` without editing the simulation. Keep lowercase filenames. Serve over HTTP and reload after replacing a file.
 
 | GLB | Animation clips | Rig or orientation |
 |---|---|---|
