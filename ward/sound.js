@@ -14,14 +14,14 @@ export function audio(){
   if(duration){gain.gain.exponentialRampToValueAtTime(.0001,at+duration);node.stop(at+duration)}
   return gain.gain
  }
- sound(4200,.028,0,0,true);sound(59,.052);sound(121,.022)
  const staticNoise=sound(177,0),hiss=sound(750,0,0,0,true)
- const lockdown=sound(77,0),air=sound(680,.004,0,0,true)
+ const lockdown=sound(77,0),air=sound(680,.001,0,0,true)
+ sound(59,.012)
  let heart=0,active=false,lastBuzz=0
  return {
   vitals(hp,key){
    const now=ac.currentTime
-   air.value=.005+.003*Math.sin(now*1.7)
+   air.value=.0016+.0007*Math.sin(now*1.7)
    if(key&&!active){active=true;lockdown.setTargetAtTime(.078,now,.45)}
    if(hp>0&&hp<35&&now>heart){
     heart=now+.72;sound(65,.17,.19);sound(53,.11,.17,.16)

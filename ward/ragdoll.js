@@ -60,8 +60,9 @@ export function collapse(rig,e,time,maze){
  const body=rig.body
  const spine=tmp.subVectors(j.neck.point,j.hip.point).normalize()
  body.quaternion.setFromUnitVectors(up,spine).multiply(new T.Quaternion().setFromAxisAngle(up,-e.a))
- body.position.copy(j.hip.point).addScaledVector(spine,-.245)
+ body.position.copy(j.hip.point).addScaledVector(spine,-(rig.model?.scale.y*.92||.245))
  function aim(part,target,axis){
+  if(!part)return
   const v=part.parent.worldToLocal(target.clone()).sub(part.position).normalize()
   part.quaternion.setFromUnitVectors(axis,v)
  }

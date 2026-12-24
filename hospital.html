@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ward 13 · Maze Echo</title><link rel="icon" href="ward/logo.svg"><link rel="stylesheet" href="style.css?v=13-7"></head>
+<title>Ward 13 · Maze Echo</title><link rel="icon" href="ward/logo.svg"><link rel="stylesheet" href="style.css?v=13-9"></head>
 <body class="lobby">
 <main id="lobby">
-<header><a class="logo" href="./"><img src="ward/logo.svg" alt="">MAZE <i>ECHO</i><span class="version">V1.03</span></a><a href="./" class="micro">← GAME SELECT</a></header>
+<header><a class="logo" href="./"><img src="ward/logo.svg" alt="">MAZE <i>ECHO</i><span class="version">V1.05</span></a><a href="./" class="micro">← GAME SELECT</a></header>
 <article>
 <small>CAM 13 &nbsp; / &nbsp; PSYCHIATRIC UNIT</small>
 <h1>Ward 13</h1>
@@ -23,13 +23,13 @@
 <p><a href="hospital.html">← Leave room</a></p></div>
 <div id="status" role="status"></div>
 <details><summary>Controls &amp; room details</summary>
-WASD to walk. L toggles mouse lock, drag to look or use the arrow keys. Face a ladder and hold W, or look 60° up or down. E picks up visible objects and operates chests and breaker panels. Left-click when locked or right-click anytime to use the selected item. Equip with 1–4 or the wheel. M toggles the minimap. Collect the hospital map to reveal every floor. C switches 2D/3D. Press F to flag your location. Drag to rotate, click to flag, and click the floor number to follow your position. Use + and − to resize it. Q drops equipment. Shift runs. Enter opens the solo log or co-op chat. H opens field notes. Esc releases the mouse.<br><br>
+WASD to walk. L toggles mouse lock, drag to look or use the arrow keys. Face a ladder and hold W, or look 60° up or down. E picks up visible objects and operates chests and breaker panels. Left-click when locked or right-click anytime to use the selected item. Equip with 1–4 or the wheel. M toggles the minimap. Collect the hospital map to reveal every floor. C switches 2D/3D. Press F to flag your location. Drag to rotate, click to flag, and click the floor number to follow your position. Use + and − to resize it. Green diamonds mark radar discoveries. Q drops equipment. Shift runs. Enter opens the solo log or co-op chat. H opens field notes. Esc releases the mouse.<br><br>
 Two players share a key and objectives. The host runs the game and must keep the tab active. Share the code privately. Encrypted room traffic passes through the public EMQX relay. Solo play needs no relay.
 </details>
 </article></main>
 <div id="game" hidden>
 <canvas id="world"></canvas><div id="tape"></div><div id="damage"></div>
-<div id="play">PLAY ►<br><span id="timer"></span><div id="lock">LOCK: OFF</div></div>
+<div id="play">PLAY ►<br><span id="timer"></span></div>
 <div id="record"><i>●</i> REC<br><span id="floor"></span></div>
 <div id="vitals"><span id="hp"></span> <meter min="0" max="100" id="health"></meter><div id="task"></div><span id="quest"></span></div>
 <div id="bar"></div>
@@ -48,20 +48,21 @@ Two players share a key and objectives. The host runs the game and must keep the
 <!-- Keep the lobby and its module graph on the same release across Pages caches. -->
 <script type="importmap">{
   "imports": {
-    "./ward/plan.js": "./ward/plan.js?v=13-7",
-    "./ward/basic.js": "./ward/basic.js?v=13-7",
-    "./ward/chat.js": "./ward/chat.js?v=13-7",
-    "./ward/config.js": "./ward/config.js?v=13-7",
-    "./ward/game.js": "./ward/game.js?v=13-7",
-    "./ward/hud.js": "./ward/hud.js?v=13-7",
-    "./ward/layout.js": "./ward/layout.js?v=13-7",
-    "./ward/main.js": "./ward/main.js?v=13-7",
-    "./ward/motion.js": "./ward/motion.js?v=13-7",
-    "./ward/ragdoll.js": "./ward/ragdoll.js?v=13-7",
-    "./ward/room.js": "./ward/room.js?v=13-7",
-    "./ward/scene.js": "./ward/scene.js?v=13-7",
-    "./ward/sound.js": "./ward/sound.js?v=13-7"
+    "./ward/plan.js": "./ward/plan.js?v=13-9",
+    "./ward/assets.js": "./ward/assets.js?v=13-9",
+    "./ward/basic.js": "./ward/basic.js?v=13-9",
+    "./ward/chat.js": "./ward/chat.js?v=13-9",
+    "./ward/config.js": "./ward/config.js?v=13-9",
+    "./ward/game.js": "./ward/game.js?v=13-9",
+    "./ward/hud.js": "./ward/hud.js?v=13-9",
+    "./ward/layout.js": "./ward/layout.js?v=13-9",
+    "./ward/main.js": "./ward/main.js?v=13-9",
+    "./ward/motion.js": "./ward/motion.js?v=13-9",
+    "./ward/ragdoll.js": "./ward/ragdoll.js?v=13-9",
+    "./ward/room.js": "./ward/room.js?v=13-9",
+    "./ward/scene.js": "./ward/scene.js?v=13-9",
+    "./ward/sound.js": "./ward/sound.js?v=13-9"
   }
 }</script>
-<script type="module" src="ward/main.js?v=13-7" onerror="document.getElementById('status').textContent='Ward files could not load. Reload the page to retry.'"></script>
+<script type="module" src="ward/main.js?v=13-9" onerror="document.getElementById('status').textContent='Ward files could not load. Reload the page to retry.'"></script>
 </body></html>

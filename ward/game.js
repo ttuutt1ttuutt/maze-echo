@@ -106,7 +106,7 @@ export function createWard(code,n){
  for(let z=1;z<n;z++){
   if(z>1&&rand()<R.pistolChance)place('Revolver',on(z))
   if(z<=2||rand()<R.ammoChance)place('Ammunition',on(z),t=>gap[t]*rand())
-  if(rand()<R.pipeChance)place(tools[z%3],on(z))
+  if(rand()<R.pipeChance)place(tools[[0,0,1,0,2][z%5]],on(z))
  }
  const keyFloor=roll([0,n-1])
  place('Chest key',on(keyFloor).some(t=>gap[t]>=R.itemSpacing)?on(keyFloor):available,()=>rand(),true)

@@ -340,3 +340,23 @@ console.log('Standing and crawling ragdolls settle and stay on the floor')
  }
 }
 console.log('Guest map pickup and shared flag placement/removal passed')
+
+// Compact updates must preserve the seeded item list after removals and drops.
+{
+ const host=createWard('compact',16),guest=createWard('compact',16)
+ const server=motion(host),client=motion(guest),p=host.state.players[1]
+ const oldSize=JSON.stringify(host.state).length
+ const compactSize=JSON.stringify(server.snapshot()).length
+ assert(compactSize<oldSize)
+ console.log('Expert snapshot bytes:',oldSize,'to',compactSize)
+ const gun=host.state.items.find(o=>o.kind==='Revolver')
+ Object.assign(p,{x:gun.x,y:gun.y+.04,z:gun.z})
+ for(const drop of [0,1]){
+  client.predict({a:0,pitch:0,f:0,r:0,slot:0,pick:1,use:0,drop},.02)
+  assert.equal(server.apply(client.steps()),true)
+  assert.equal(server.apply(client.steps()),false)
+  client.reconcile(JSON.parse(JSON.stringify(server.snapshot())),server.ack())
+  assert.deepEqual(guest.state.items,host.state.items)
+ }
+ assert.equal(host.state.items.filter(o=>o.id.startsWith('drop-')).length,1)
+}

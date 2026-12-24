@@ -33,14 +33,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.03"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.05"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.03"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.05"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -70,7 +70,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         t.keyboard.down("w")
         t.wait_for_function("before=>document.getElementById('plan').toDataURL()!==before",arg=before)
         t.keyboard.up("w")
-        assert t.locator("#zoom").count()==0
+        assert t.locator("#lock,#mapSize").count()==0
         assert "Recover books" in t.inner_text("#task")
         width=t.locator("#paper").bounding_box()["width"]
         t.keyboard.press("=")
@@ -83,14 +83,38 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         t.wait_for_selector("#guide")
         t.keyboard.press("h")
         t.wait_for_function("document.querySelector('#timer').textContent > '00:00:00'")
+    if '--basic' not in sys.argv:
+        a.evaluate('''async()=>{
+          const {loaded,actor,instance,surfaces}=await import('./ward/assets.js')
+          const T=await import('./vendor/three.js')
+          await loaded
+          const root=new T.Group()
+          for(const name of ['floor','wall','ceiling']){
+            const m=surfaces[name]
+            if(!m.map||!m.normalMap||!m.roughnessMap)throw Error(name)
+          }
+          for(const name of ['zombie_patient','witch']){
+            const rig=actor(root,name,.62)
+            const bounds=new T.Box3().setFromObject(rig.body,true)
+            if(Math.abs(bounds.min.y)>.001||Math.abs(bounds.max.y-.62)>.001)throw Error('Bad bind pose')
+            for(const clip of name==='witch'?['Idle']:['Idle','Wake','Walk','Bite']){
+              rig.play(clip,1)
+              if(!rig.head||!rig.mixer.getRoot().animations.some(c=>c.name===clip))throw Error(clip)
+            }
+          }
+          for(const key of ['revolver','medical_pipe','radar','book','crystal','eye','wheelchair','gurney']){
+            if(instance(root,key,1).children[0] instanceof T.Box3Helper)throw Error(key)
+          }
+          if(!(instance(root,'missing',1).children[0] instanceof T.Box3Helper))throw Error('Missing fallback')
+        }''')
     a.bring_to_front()
     a.keyboard.press("l")
-    a.wait_for_function("!!document.pointerLockElement && document.getElementById('lock').textContent.includes('ON')")
+    a.wait_for_function("!!document.pointerLockElement")
     a.mouse.click(350,250)
     a.wait_for_function("document.getElementById('log').textContent.includes('Equip')")
     a.bring_to_front()
     a.keyboard.press("l")
-    a.wait_for_function("!document.pointerLockElement && document.getElementById('lock').textContent.includes('OFF')")
+    a.wait_for_function("!document.pointerLockElement")
     if len(pages)==1:
         a.keyboard.press('Enter')
         assert a.is_visible('#log') and a.is_hidden('#say')
@@ -104,7 +128,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         b.keyboard.press("Enter")
         a.wait_for_function("document.getElementById('log').textContent.includes('Jo · Meet by the ladder')")
     # Before finding the map, detect the test pickup at
-    # two cells when the pulse crosses it, without drawing it on the map.
+    # two cells when the pulse crosses it, and persist its marker until pickup.
     a.goto(url+"hospital.html")
     a.evaluate("""async()=>{
       const {createWard}=await import('./ward/game.js'),{hud}=await import('./ward/hud.js')
@@ -121,7 +145,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
       s.time=.4;draw(p,3,'')
       if(echo()>120)throw Error('Early radar return')
       s.time=1.2;draw(p,3,'')
-      if(echo()<120||before!==plan.toDataURL())throw Error('Radar sweep failed')
+      if(echo()<120||before===plan.toDataURL())throw Error('Radar sweep failed')
+      const marked=plan.toDataURL()
+      s.time=4;draw(p,3,'')
+      if(marked!==plan.toDataURL())throw Error('Lost marker')
+      s.items.shift();draw(p,3,'')
+      if(before!==plan.toDataURL())throw Error('Stale marker')
+      s.items.push({...p,id:'drop-1',kind:'Bandage',y:p.y-2});draw(p,3,'')
+      if(marked!==plan.toDataURL())throw Error('Missing drop')
+      s.items.pop()
       s.map=true;draw(p,3,'')
       if(before===plan.toDataURL())throw Error('Map failed to reveal floor')
       const full=plan.toDataURL()
@@ -131,6 +163,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
       document.getElementById('above').click()
       draw(p,3,'')
       if(document.getElementById('level').textContent!=='F2')throw Error('Floor selection')
+      p.z=2.5;draw(p,3,'')
+      if(!document.getElementById('level').textContent.startsWith('F3'))throw Error('Lost floor follow')
+      document.getElementById('below').click();draw(p,3,'')
     }""")
     # In the angled stack the selected second floor is below canvas center.
     plan=a.locator('#plan')

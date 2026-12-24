@@ -1,3 +1,4 @@
+import {rules} from './config.js'
 import {createWard,dist} from './game.js'
 import {basic} from './basic.js'
 import {hud} from './hud.js'
@@ -29,7 +30,7 @@ try{
 }catch{}
 function flag(t){local.mark=(local.mark||0)+1;local.flag=t}
 function resize(){
- zoom=Math.max(120,Math.min(360,zoom))
+ zoom=Math.max(128,Math.min(560,zoom))
  $('paper').style.setProperty('--size',zoom+'px')
  try{localStorage.setItem('ward-zoom',zoom)}catch{}
 }
@@ -63,7 +64,7 @@ function start(){
   }catch(error){useBasic(error)}
   display=hud(game,host?0:1,duo,flag)
   Object.assign(game.state.players[host?0:1],profile)
-  log=chat(profile,host,duo)
+  log=chat(profile,host,duo,()=>room.send({type:'chat',...log.out()}))
   if(!duo)log.line('Entered Ward 13 · E to pick up items or use switches')
   if(duo){
    network=motion(game)
@@ -86,7 +87,7 @@ function packet(d){
  if(d.profile&&typeof d.profile.name==='string'&&/^#[0-9a-f]{6}$/i.test(d.profile.color)){
   partner={name:d.profile.name.slice(0,20),color:d.profile.color,outfit:d.profile.outfit,accessory:d.profile.accessory}
  }
- if(log&&partner)log.receive(partner,d.messages)
+ if(log&&partner){log.confirm(d.read);log.receive(partner,d.messages)}
  if(d.type==='gone'){
   if(active){log.line(partner.name+' left the ward');game.state.end='Connection lost';display(game.state.players[host?0:1],local.slot,'')}
   $('enter').disabled=true;return
@@ -97,7 +98,7 @@ function packet(d){
    notify(partner.name+' joined · Start when ready')
    room.send({type:'ready',n,profile})
   }
-  if(d.type==='input'&&active)network.apply(d.steps)
+  if(d.type==='input'&&active&&network.apply(d.steps))sync()
  }else{
   if(d.type==='ready'&&partner)notify('Connected · Waiting for '+partner.name)
   if(d.type==='state'&&partner&&[5,8,12,16].includes(d.n)){
@@ -108,6 +109,11 @@ function packet(d){
    network.reconcile(s,d.ack)
   }
  }
+}
+function sync(){
+ if(!active||!room?.connected())return
+ if(host)room.send({type:'state',n,state:network.snapshot(),ack:network.ack(),profile,...log.out()})
+ else room.send({type:'input',steps:network.steps(),...log.out()})
 }
 async function lobby(create){
  host=create;identity()
@@ -120,11 +126,7 @@ async function lobby(create){
  notify('Connecting to the relay…')
  try{
   room=await connect(code,host,packet,notify,profile)
-  setInterval(()=>{
-   if(!room.connected()||!active)return
-   if(host)room.send({type:'state',n,state:game.state,ack:network.ack(),profile,messages:log.out()})
-   else room.send({type:'input',steps:network.steps(),messages:log.out()})
-  },host?85:50)
+  setInterval(sync,host?50:32)
  }catch{notify('Relay unavailable. Reload to try solo play.')}
 }
 $('code').value=location.hash.slice(1,11)
@@ -154,9 +156,7 @@ let drag=null
 window.addEventListener('blur',stop)
 document.addEventListener('visibilitychange',stop)
 $('chatButton').onclick=()=>{if(active&&!game.state.end&&$('guide').hidden){stop();log.toggle()}}
-document.addEventListener('pointerlockchange',()=>{
- stop();$('lock').textContent='LOCK: '+(document.pointerLockElement===canvas?'ON':'OFF')
-})
+document.addEventListener('pointerlockchange',stop)
 document.onkeydown=e=>{
  if(!active||game.state.end||e.ctrlKey||e.metaKey||e.altKey)return
  const k=e.key.toLowerCase()
@@ -229,7 +229,25 @@ function cycle(direction){
  }
 }
 canvas.onwheel=e=>{e.preventDefault();cycle(Math.sign(e.deltaY))}
-let last=0,previous,step=0
+// Play the guest's hand animation immediately. Damage, recoil movement and
+// inventory changes are still resolved once by the host.
+const feedback={use:0,shot:0,swing:0,time:0}
+function previewWeapon(p,now){
+ feedback.time=now/1000
+ if(local.use===feedback.use)return
+ feedback.use=local.use
+ const item=p.bag[local.slot]
+ if(!p.hp||p.climb||!item||item.kind==='Bandage')return
+ if(item.kind==='Revolver'){
+  if(!item.rounds||feedback.time<feedback.shot)return
+  feedback.shot=feedback.time+rules.shotDelay
+  sound?.shot()
+ }else{
+  feedback.swing=feedback.time+rules.swingTime
+  sound?.swipe()
+ }
+}
+let last=0,previous,step=0,lastAction=''
 function frame(now){
  // Bound catch-up after a background tab resumes. Physics substeps keep
  // each movement shorter than the collision radius even at low frame rates.
@@ -245,13 +263,18 @@ function frame(now){
   if(host)game.tick(Math.min(.04,left),inputs)
   else if(!s.end)network.predict(local,Math.min(.04,left))
  }
+ if(duo&&dt){
+  const action=[local.pick,local.drop,local.use,local.mark,local.slot].join('/')
+  if(action!==lastAction){lastAction=action;sync()}
+ }
  const p=s.players[index]
+ if(!host)previewWeapon(p,now)
  if(previous){
   step+=dist(p,previous)
   if(step>.48){sound?.step();step=0}
-  if(p.shot>previous.shot)sound?.shot()
+  if(host&&p.shot>previous.shot)sound?.shot()
   if(p.heal!==previous.heal)sound?.heal()
-  if(p.swing>previous.swing||p.hit>previous.hit)sound?.swipe()
+  if((host&&p.swing>previous.swing)||p.hit>previous.hit)sound?.swipe()
   if(p.pick!==previous.pick&&local.pick===p.pick)local.slot=p.equipped??p.slot
   for(const entry of p.history||[]){
    if(entry.i<=(previous.event||0))continue
@@ -269,11 +292,11 @@ function frame(now){
  if(!frame.beam&&s.time>=16.35){frame.beam=true;sound?.click()}
  sound?.vitals(p.hp,s.key)
  previous={...p}
- try{render(s,index,local.a,local.pitch,duo)}
+ try{render(s,index,local.a,local.pitch,duo,host?null:feedback)}
  catch(error){
   if(usingBasic)throw error
   useBasic(error)
-  render(s,index,local.a,local.pitch,duo)
+  render(s,index,local.a,local.pitch,duo,host?null:feedback)
  }
  display(p,local.slot,until>now?status:'')
  if(!s.end)requestAnimationFrame(frame)
@@ -291,8 +314,8 @@ function engineReady(){
  waitingForEngine=false
  ready()
 }
-const loadTimer=setTimeout(engineReady,5000)
-import('./scene.js').then(module=>{renderer=module.renderer})
+const loadTimer=setTimeout(engineReady,12000)
+import('./scene.js').then(async module=>{await module.loaded;renderer=module.renderer})
  .catch(error=>console.warn('3D engine unavailable',error))
  .finally(()=>{
   clearTimeout(loadTimer)

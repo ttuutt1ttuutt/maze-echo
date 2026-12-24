@@ -53,9 +53,7 @@ summary{cursor:pointer}
 #game>*{position:absolute;pointer-events:none}
 #game #world{inset:0;width:100%;height:100%;pointer-events:auto;cursor:crosshair;filter:contrast(1.04) brightness(1.12)}
 #tape,#damage{inset:0}
-#tape{background:radial-gradient(ellipse,transparent 42%,#0409089c),repeating-linear-gradient(transparent 0 2px,#0003 3px 4px),#a9d9ca09}
-#tape:before{content:"";position:absolute;inset:-100%;background:url(ward/grain.svg);opacity:.1;animation:grain .4s infinite steps(4)}
-@keyframes grain{to{transform:translate(7%,11%)}}
+#tape{background:radial-gradient(ellipse,transparent 42%,#0409089c),#a9d9ca09}
 #damage{box-shadow:inset 0 0 15vw #cf1d16;opacity:0}
 #play,#record{top:4%}
 #play,#vitals{left:3%}
@@ -92,10 +90,9 @@ meter{width:11vw;accent-color:#a3e0ba}
 @media(prefers-reduced-motion:reduce){#notices div{animation:none}}
 @media(max-height:720px),(max-width:940px){#game #chatButton{bottom:25%}}
 @media(max-width:800px){#bar{font-size:11px;bottom:1%}#vitals{bottom:10%}#prompt,#message{width:85%}}
-@media(prefers-reduced-motion:reduce){#tape:before,#record i{animation:none}}
+@media(prefers-reduced-motion:reduce){#record i{animation:none}}
 #game #paper{pointer-events:none;background:radial-gradient(circle at 16% 76%,#82421b11 10%,#84421d48 11%,transparent 12%),linear-gradient(87deg,transparent 47%,#714b2633 49%,#fff3ce66 50%,transparent 53%),linear-gradient(176deg,transparent 60%,#603f222b 61%,#fff7d359 62%,transparent 63%),url(ward/grain.svg),#eed6a3;background-blend-mode:normal,normal,normal,soft-light,normal;box-shadow:inset 0 0 20px #62360b99;clip-path:polygon(1% 1%,22% 0,26% 1%,95% 0,100% 6%,99% 45%,100% 48%,99% 99%,69% 100%,67% 99%,2% 100%,0 94%,1% 61%,0 59%);padding:3px}
 #plan{opacity:.91;outline:1px solid #593a2488;outline-offset:-5px}
-#lock{font-size:11px;color:#bdd2cd}
 #game #partner{top:calc(4% + 4.5em)}
 #game #radar{top:calc(4% + 6.5em)}
 #list{white-space:pre-line;text-align:left;margin:14px auto;width:fit-content;line-height:1.75}
@@ -104,8 +101,8 @@ meter{width:11vw;accent-color:#a3e0ba}
 #quest{font-size:.77em}
 @media(max-width:940px){#game #bar{bottom:1%;font-size:11px}#vitals{bottom:10%}#game #prompt{font-size:13px}}
 
-#game #paper{pointer-events:auto;min-width:128px}
-#game #paper.cube{width:min(calc(var(--size,185px) + 140px),47vw,61vh)}
+#game #paper{pointer-events:auto;min-width:128px;width:min(var(--size,185px),70vw,calc(82vh - 65px))}
+#game #paper.cube{width:min(calc(var(--size,185px) * 1.4),74vw,calc(82vh - 65px))}
 #plan{touch-action:none;cursor:crosshair}
 .cube #plan{cursor:grab}
 .cube #plan:active{cursor:grabbing}

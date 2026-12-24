@@ -16,7 +16,7 @@ export function hud(game,index,duo,mark=()=>{}){
   $('hint').textContent=hints.join('   /   ')
  }
  let scanFloor=-1,origin,start,previousRadius
- const echoes=new Map()
+ const echoes=new Map(),discovered=new Set()
  function radar(p,z){
   const c=$('radar').getContext('2d'),now=s.time
   if(z!==scanFloor){scanFloor=z;echoes.clear();start=undefined}
@@ -24,10 +24,17 @@ export function hud(game,index,duo,mark=()=>{}){
    start=now;origin={...p};previousRadius=-1
   }
   const radius=Math.min(4,(now-start)*2)
+  for(const id of discovered)if(!s.items.some(o=>o.id===id))discovered.delete(id)
   for(const o of s.items){
-   if(floor(o)!==z||o.kind==='Main exit'||o.kind==='Witch')continue
+   if(o.kind==='Main exit'||o.kind==='Witch')continue
+   if(o.id.startsWith('drop-'))discovered.add(o.id)
+   if(floor(o)!==z)continue
+   if(dist(p,o)<1)discovered.add(o.id)
    const range=dist(origin,o)
-   if(previousRadius<range&&range<=radius)echoes.set(o.id,{...o,at:now})
+   if(previousRadius<range&&range<=radius){
+    discovered.add(o.id)
+    echoes.set(o.id,{...o,at:now})
+   }
   }
   previousRadius=radius
   c.setTransform(1,0,0,1,62,62);c.clearRect(-62,-62,124,124)
@@ -60,18 +67,18 @@ export function hud(game,index,duo,mark=()=>{}){
   $('health').style.accentColor=critical?'#ed5348':'#a3e0ba'
   const count=s.key?3:s.books.filter(k=>relics.slice(0,3).includes(k)).length
   const tasks=[[count===3,'Recover books ('+count+'/3)'],[s.chestKey,'Find the chest key'],[s.unlocked,'Unlock the crystal chest'],[s.key||s.books.includes(relics[3]),'Collect the blood crystal'],
-   [s.alarm,s.enemies[0].hp?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Return to the F1 exit · Lockdown']]
+   [s.alarm,s.enemies[0].hp?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Escape to F1 Exit · Lockdown']]
   $('task').textContent='TASK: '+tasks.find(([done])=>!done)[1]
   $('list').textContent=tasks.map(([done,label])=>(done?'✓ ':'□ ')+label).join('\n')
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
-  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
+  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Climb Ladder · or look 60° '+ladder:''
   $('message').textContent=!p.hp?'Signal lost · Partner still alive':status
   const contents=p.bag.map(o=>!o?'—':o.kind==='Revolver'?'Gun '+o.rounds:o.kind==='Bandage'?'Bandage '+o.count+'/3':o.kind)
   contents.push('Hands')
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})
   if(s.radar){$('radar').hidden=false;radar(p,z)}
-  plan(p)
+  plan(p,discovered)
   if(!$('guide').hidden)hintsForMap()
   if(duo){
    const q=s.players[1-index]

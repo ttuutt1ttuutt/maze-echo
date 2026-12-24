@@ -50,11 +50,8 @@ export function basic(canvas,game){
    const person=o.maxHp||o.hp||o.kind==='Witch'
    const fall=o.died?Math.max(.08,1-(state.time-o.died)*1.8):1
    const height=size*(person?(o.crawl?.27:.61)*fall:o.kind==='Main exit'||o.kind==='Breaker'?.74:o.kind==='Cart'||o.kind==='Table'?.34:.11)
-   c.fillStyle=o.color||(o.hp?'#a34e39':person?'#845c9b':'#eed594')
-   c.fillRect(x-height*.18,bottom-height,height*.36,height)
-   if(person){
-    c.fillStyle='#d2b697';c.beginPath();c.arc(x,bottom-height,height*.12,0,2*Math.PI);c.fill()
-   }
+   c.strokeStyle=o.color||(o.hp?'#ff9d83':person?'#d1baf1':'#eed594')
+   c.strokeRect(x-height*.18,bottom-height,height*.36,height)
    c.font='bold 14px monospace';c.textAlign='center';c.fillStyle='white'
    c.shadowColor='black';c.shadowBlur=4
    c.fillText(o.chest&&!state.unlocked?'Crystal chest':o.name||o.kind||(o.boss?'Vance':'Patient')+' · '+o.hp+' HP',x,bottom-height*1.16-4)

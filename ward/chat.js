@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id)
-export function chat(profile,host,duo){
+export function chat(profile,host,duo,flush){
  $('say').hidden=!duo
  if(!duo){
   $('chatButton').textContent='Log (Enter)'
   $('chat').querySelector('button').textContent='Close log'
  }
- let sent=[],received=0
+ let sent=[],received=0,number=0
  function line(text,color='#ffce74'){
   const row=document.createElement('div')
   row.textContent=text;row.style.color=color
@@ -19,8 +19,9 @@ export function chat(profile,host,duo){
  function send(text,action=false){
   if(!text)return
   if(!duo){line(text.replace(/^· /,''));return}
-  sent.push({number:(sent.at(-1)?.number||0)+1,text,action})
+  sent.push({number:++number,text,action})
   sent=sent.slice(-8)
+  flush?.()
   line((action?profile.name:'You')+(action?(host?' (host) ':' '):' · ')+text,action?undefined:profile.color)
  }
  function receive(other,messages){
@@ -45,5 +46,6 @@ export function chat(profile,host,duo){
   }
  }
  $('chat').onsubmit=e=>{e.preventDefault();toggle(true)}
- return {toggle,receive,line,action:text=>send(text,true),out:()=>sent}
+ return {toggle,receive,line,action:text=>send(text,true),out:()=>({messages:sent.length?sent:undefined,read:received}),
+  confirm:n=>{if(Number.isSafeInteger(n)&&n<=number)sent=sent.filter(m=>m.number>n)}}
 }

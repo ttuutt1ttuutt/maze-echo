@@ -1,0 +1,28 @@
+# Ward 13 asset checklist
+
+All files are included. The starter meshes and textures were made for this build. Replace individual files under `ward/assets/models/` without editing the simulation. Keep lowercase filenames. Serve over HTTP and reload after replacing a file.
+
+| GLB | Animation clips | Rig or orientation |
+|---|---|---|
+| `zombie_patient.glb` | `Idle`, `Wake`, `Walk`, `Bite` (or `Attack`) | Humanoid below. Bite contact at about 49% of clip. |
+| `witch.glb` | `Idle` | Humanoid below. The game bends the legs to sit and turns the head. |
+| `survivor.glb` | `Idle`, `Walk` | Same humanoid. Gear attaches to `HandR`. |
+| `revolver.glb`, `medical_pipe.glb` | None | Barrel or long axis along +X. Origin at center. |
+| `radar.glb`, `book.glb`, `crystal.glb`, `eye.glb` | None | Upright, facing −Z. |
+| `wheelchair.glb`, `gurney.glb` | None | Chair faces −Z. Bed runs along X. |
+
+**Bone names** are case sensitive. Use Y up, −Z forward, neutral standing bind pose, no root motion, and one skin. The starter rig uses metres. Size is normalized at load time. The optional bone overrides assume local X flexion and Y yaw.
+
+- `Hips` → `Spine` → `Head`
+- `Spine` → `ArmL` → `ForearmL` → `HandL` and `ArmR` → `ForearmR` → `HandR`
+- `Hips` → `LegL` → `KneeL` and `LegR` → `KneeR`
+
+Export self-contained GLB 2.0 with embedded textures and baked clips, without Draco, Meshopt or KTX2 compression. Other included models are static.
+
+- Inventory and hands — `ammunition.glb`, `bandage.glb`, `crowbar.glb`, `iv_stand.glb`, `key.glb`, `map.glb`, `hand.glb`, `flashlight.glb`
+- Clothing — `coat.glb`, `gown.glb`, `mask.glb`, `glasses.glb`, `headlamp.glb`
+- Fixtures — `breaker.glb`, `cover.glb`, `lever.glb`, `chest.glb`, `lid.glb`, `desk.glb`, `exit.glb`, `monitor.glb`, `rack.glb`, `shelf.glb`
+
+**Textures** go in `ward/assets/textures/`. For each prefix `floor`, `wall`, `ceiling` and `detail`, supply `_color.jpg` (sRGB), `_normal.jpg` (linear, OpenGL convention) and `_roughness.jpg` (linear). Detail maps add wear to vertex-painted models. Authored material maps take precedence.
+
+Use the source folder for replacements. The downloadable single-file preview embeds a snapshot of these assets.

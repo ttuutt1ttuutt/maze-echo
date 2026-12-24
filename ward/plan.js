@@ -42,7 +42,12 @@ export function hospitalPlan(game,duo,mark){
   const pt=new DOMPoint((e.clientX-r.left)*480/r.width,(e.clientY-r.top)*480/r.height).matrixTransform(projection.inverse())
   if(pt.x>=0&&pt.y>=0&&pt.x<n&&pt.y<n)mark(Math.floor(pt.x)+n*Math.floor(pt.y)+area*level)
  }
- return p=>{
+ let lastFloor
+ return (p,discovered)=>{
+  if(lastFloor!==floor(p)){
+   selected=null
+   lastFloor=floor(p)
+  }
   const players=duo?state.players:[p]
   if(state.map&&!full){
    for(let t=0;t<n*area;t++)reveal(t)
@@ -92,6 +97,33 @@ export function hospitalPlan(game,duo,mark){
     ctx.fillStyle='#823e26';ctx.textAlign='center';ctx.font='bold .85px sans-serif'
     ctx.fillText(level===z?'↑':'↓',0,.28);ctx.restore()
    }
+  }
+  if(full){
+   plane(level)
+   function label(text,x,y,width){
+    ctx.save();ctx.translate(x,y);ctx.rotate(-a)
+    ctx.scale(1/u,(cube?1.4:1)/u)
+    ctx.font='bold '+Math.min(16,u*.46)+'px monospace'
+    ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.strokeStyle='#efd9ad';ctx.lineWidth=3;ctx.fillStyle='#513d2f'
+    ctx.strokeText(text,0,0,width*u);ctx.fillText(text,0,0,width*u)
+    ctx.restore()
+   }
+   for(const room of maze.rooms)if(room.z===level)
+    label(room.name==='RECEPTION'?'LOBBY':room.name,room.x,room.top+.72,room.b-room.a+.68)
+   if(!level)label('EXIT',maze.px,n-.16,.88)
+   for(const t of maze.shafts){
+    const f=Math.floor(t/area)
+    if(level===f||level===f+1)label('STAIRS',t%n+.5,Math.floor(t/n)%n+.86,.95)
+   }
+  }
+  for(const o of state.items){
+   const z=floor(o)
+   if(!discovered.has(o.id)||!cube&&level!==z)continue
+   plane(z);ctx.translate(o.x,o.y);ctx.rotate(-a);ctx.scale(1/u,(cube?1.78:1)/u)
+   ctx.fillStyle=z===level?'#31fb99':'#67ab86';ctx.strokeStyle='#063c2a';ctx.lineWidth=3
+   ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(8,0);ctx.lineTo(0,9);ctx.lineTo(-8,0)
+   ctx.closePath();ctx.fill();ctx.stroke()
   }
   for(const q of [...players.filter(q=>q!==p),p]){
    if(!q.hp||!cube&&floor(q)!==level)continue
