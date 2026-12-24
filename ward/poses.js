@@ -79,6 +79,14 @@ export function animateSurvivor(rig,p,time,slot,strike){
  const run=+!!p.running,stride=1.36+.42*run
  advance(rig,p,time,stride)
  walk(rig,time,stride,0,run)
+ const crouch=p.crouch||0
+ rig.pose.hips.position.y-=.35*crouch
+ rig.pose.spine.rotation.x-=.32*crouch
+ rig.head.rotation.x+=.28*crouch
+ for(let i=0;i<2;i++){
+  rig.legs[i].rotation.x+=.72*crouch
+  rig.knees[i].rotation.x-=1.44*crouch
+ }
  const {spine,fore,hands,weight,phase}=rig.pose
  const pitch=p.pitch||0
  rig.head.rotation.x+=pitch*.62

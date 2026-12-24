@@ -46,6 +46,6 @@ export function chat(profile,host,duo,flush){
   }
  }
  $('chat').onsubmit=e=>{e.preventDefault();toggle(true)}
- return {toggle,receive,line,action:text=>send(text,true),out:()=>({messages:sent.length?sent:undefined,read:received}),
+ return {toggle,receive,line,resetGuest:()=>{received=0},action:text=>send(text,true),out:()=>({messages:sent.length?sent:undefined,read:received}),
   confirm:n=>{if(Number.isSafeInteger(n)&&n<=number)sent=sent.filter(m=>m.number>n)}}
 }

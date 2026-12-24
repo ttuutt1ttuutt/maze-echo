@@ -144,6 +144,38 @@ function corridor(){
  })
  return new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff})
 }
+// The monitor GLB has a curved glass face in local +Z. Assign just its
+// front triangles to a second material, retaining the bezel and casing.
+function screenSurface(root){
+ let screen
+ root.traverse(m=>{
+  if(!m.isMesh)return
+  const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()
+  const {position:p,uv}=geo.attributes,back=[],glass=[]
+  for(let i=0;i<p.count;i+=3){
+   const front=Math.min(p.getZ(i),p.getZ(i+1),p.getZ(i+2))>.049
+   if(front)for(let j=i;j<i+3;j++)uv.setXY(j,p.getX(j)/.293+.5,p.getY(j)/.217+.5)
+   ;(front?glass:back).push(i,i+1,i+2)
+  }
+  if(!glass.length)return
+  geo.setIndex(back.concat(glass));geo.clearGroups()
+  geo.addGroup(0,back.length,0);geo.addGroup(back.length,glass.length,1)
+  m.geometry=geo;m.material=[m.material,m.material];screen=m
+ })
+ return screen
+}
+function staticFrame(path){
+ const map=paint(256,160,(c,w,h)=>{
+  c.drawImage(path,0,0)
+  const frame=c.getImageData(0,0,w,h)
+  for(let i=0;i<frame.data.length;i+=4){
+   const noise=Math.random()**3*(Math.floor(i/(4*w))%3?170:75)
+   for(let k=0;k<3;k++)frame.data[i+k]+=noise
+  }
+  c.putImageData(frame,0,0)
+ })
+ return new T.MeshBasicMaterial({map})
+}
 function swingPhase(remaining){
  const t=1-Math.max(0,Math.min(1,remaining/R.swingTime))
  const smooth=v=>v*v*(3-2*v)
@@ -158,7 +190,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  scene.fog=new T.FogExp2(0x1b2824,.255)
  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
  r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.22
- const torch=new T.SpotLight(0xfff8dd,9,6,.50,.8,1.5)
+ const torch=new T.SpotLight(0xfff8dd,9,6,.59,.8,1.5)
  torch.shadow.mapSize.set(512,512);torch.shadow.camera.near=.045;torch.shadow.bias=-.00035
  torch.castShadow=true
  const bounce=new T.PointLight(0xabcab6,.45,2,1.3)
@@ -170,6 +202,8 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  const lights=Array.from({length:3},()=>new T.PointLight(0xffe7bb,1,2.4,1.7))
  scene.add(ambient,...lights)
  const fixtures=[],screens=[],boxes=[],face=broadcast(),hall=corridor()
+ const snow=Array.from({length:6},()=>staticFrame(hall.map.image))
+ const blank=matte(0x070c0d)
  const chest=game.state.items.find(o=>o.chest)
  const trunk=group(scene,chest.x,floor(chest),chest.y)
  trunk.rotation.y=-chest.side*pi/2
@@ -210,19 +244,17 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    }
   }
   for(const room of maze.rooms.filter(o=>o.z===z)){
-   // Fixtures stay within the outside wall's collision margin. Leave
-   // the corners clear for the ladder shafts on both adjoining floors.
-   const by=room.y===1?1.5:room.y===n-1?n-1.5:room.y
-   const bay=group(dynamic,room.right?n-.042:.042,z,by)
-   bay.rotation.y=room.right?-pi/2:pi/2
-   if(room.name==='RECEPTION'||room.name==='TRIAGE'){
-    instance(bay,'desk',.91).position.z=.095
-   }else if(room.name==='THEATRE'||room.name==='ICU'||room.name.startsWith('WARD')){
-    instance(bay,'monitor',.33,false).position.set(0,.6,.042)
-    const picture=block(bay,face,0,.6,.107,.29,.19,.002)
-    const pathway=rand()<.55
-    picture.visible=pathway
-    screens.push({picture,x:room.right?n-.15:.15,y:by,z:z+.5,pathway,since:null,armed:true,until:0,rand:randomizer(code+z+room.name)})
+   const f=room.fixture
+   if(f){
+    const bay=group(dynamic,f.x,z,f.y)
+    bay.rotation.y=room.right?-pi/2:pi/2
+    if(f.desk)instance(bay,'desk',.91)
+    else{
+     const monitor=instance(bay,'monitor',.33,false)
+     monitor.position.y=.6
+     const picture=screenSurface(monitor)
+     if(picture)screens.push({...f,picture,pathway:rand()<.55,since:null,armed:true,until:0,rand:randomizer(code+z+room.name)})
+    }
    }
    const plate=group(level,room.wall+(room.right?-.045:.045),z+.64,room.signY+.5)
    plate.rotation.y=room.right?-pi/2:pi/2
@@ -235,6 +267,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    instance(rack,shelf.rack?'rack':'shelf',shelf.rack?.55:.74,false)
   }
   for(const o of maze.obstacles[z]){
+   if(o.kind!=='Chair')continue
    const chair=group(dynamic,o.x,z,o.y)
    instance(chair,'wheelchair',.263)
    chair.rotation.y=o.cart?pi:0
@@ -279,10 +312,10 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   }
   for(const b of beds.filter(b=>floor(b)===z)){
    const frame=group(dynamic,b.x,z,b.y)
-   frame.rotation.y=-(b.side+1)*pi/2
-   instance(frame,'gurney',.75)
+   frame.rotation.y=-b.side*pi/2
+   instance(frame,'gurney',.65)
   }
-  batch(level);level.add(dynamic);scene.add(level);layers[z]=level
+  batch(level);level.userData.furniture=dynamic;level.add(dynamic);scene.add(level);layers[z]=level
  }
  // Reuse a short run of recessed guide lights on the route to the exit.
  const exitLights=Array.from({length:7},()=>{
@@ -304,6 +337,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   pivot.traverse(o=>o.castShadow=false)
   return pivot
  })
+ const view=new T.Frustum(),projection=new T.Matrix4(),opening=new T.Box3()
  let lastPos,pace=0
  let shown,lastDraw=performance.now(),quality=1,frames=0,sample=lastDraw
  function draw(state,index,a,pitch,duo,feedback){
@@ -323,7 +357,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   const clock=feedback?.time??time
   const age=clock-(shot-R.shotDelay)
   const recoil=shot&&age>=0?Math.exp(-age*11)*Math.sin(age*35):0
-  camera.position.set(p.x,p.z+breathe+bob,p.y)
+  camera.position.set(p.x,p.z-.17*(p.crouch||0)+breathe+bob,p.y)
   camera.rotation.set(pitch+bob*.25+recoil*.074,-a+recoil*.013,sway+recoil*.023,'YXZ')
   const on=time<15,draw=Math.min(1,Math.max(0,(time-15.36)/.96))
   const beam=Math.min(1,Math.max(0,(time-16.32)*9))
@@ -345,10 +379,17 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   alarmLamp.color.set(state.key?0xff321e:0x38251e).multiplyScalar(state.key?pulse:power)
   lamp.emissive.copy(lamp.color);alarmLamp.emissive.copy(alarmLamp.color)
   if(!layers[z])buildFloor(z)
+  // Test the whole shaft opening against the camera, including the lip.
+  // Distance alone can hide the landing in a long, unobstructed corridor.
+  view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   const adjacent=new Set()
   for(const shaft of maze.shafts){
-   const cell=game.center(shaft),base=floor(cell)
-   if((base===z||base+1===z)&&dist(cell,p)<1.55){
+   const base=Math.floor(shaft/(n*n))
+   if(base===z||base+1===z){
+    const x=shaft%n,y=Math.floor(shaft/n)%n
+    opening.min.set(x,base+.93,y)
+    opening.max.set(x+1,base+1.04,y+1)
+    if(!p.climb&&!view.intersectsBox(opening))continue
     const other=base===z?z+1:z-1
     adjacent.add(other)
     if(!layers[other])buildFloor(other)
@@ -358,7 +399,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   lid.rotation.x=state.unlocked?-1.72:0
   for(const box of boxes){
    const mode=state.panels.find(o=>floor(o)===box.z).mode
-   box.cover.rotation.y=mode?-1.87:0
+   box.cover.rotation.y=mode?-pi:0
    box.lever.rotation.x=mode===2?-.84:.84
    box.led.material.color.set(mode===2?0x75ff92:0xff963e)
   }
@@ -375,9 +416,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    else if(tv.since===null)tv.since=time
    const hum=tv.pathway&&tv.since!==null?Math.min(1,Math.max(0,time-tv.since-4)):0
    noise=Math.max(noise,hum)
-   tv.picture.material=time<tv.until?face:hall
-   tv.picture.visible=tv.pathway||time<tv.until
-   tv.picture.position.y=.6+hum*.009*Math.sin(time*83)
+   tv.picture.material[1]=time<tv.until?face:!tv.pathway?blank:hum>0?snow[Math.floor(time*23)%snow.length]:hall
   }
   buzz(state.end?0:noise)
   let step=game.tile(p)
@@ -410,7 +449,10 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   })
   torch.intensity=flash?24:beam*4.1
   bounce.intensity=flash?2:on?.49:.026+.06*beam
-  layers.forEach((g,i)=>g.visible=i===z||adjacent.has(i))
+  layers.forEach((g,i)=>{
+   g.visible=i===z||adjacent.has(i)
+   g.userData.furniture.visible=i===z||!!p.climb
+  })
   for(const [id,g] of models){
    g.visible=false
    if(id.startsWith('drop-')&&!state.items.some(o=>o.id===id)){
@@ -425,7 +467,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
     const g=group(scene)
     if(o.kind==='Witch'){
      const rig=g.userData.rig=actor(g,'witch',.734)
-     rig.body.position.y=.025
+     rig.body.position.y=-.067
      for(const leg of rig.legs)if(leg)leg.rotation.x=1.47
      for(const knee of rig.knees)if(knee)knee.rotation.x=-1.47
     }else if(o.kind==='Main exit'){
@@ -481,7 +523,8 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const rise=e.awake?T.MathUtils.smoothstep(time-e.awake,.17,R.wakeTime):0
    const crawl=e.crawl?rise:0
    f.body.visible=true
-   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.018*(1-rise),e.y-Math.cos(e.a)*lunge)
+   const reach=lunge-.21*(1-rise)
+   f.body.position.set(e.x+Math.sin(e.a)*reach,z-.045*(1-rise),e.y-Math.cos(e.a)*reach)
    f.bar.visible=e.hp<e.maxHp
    f.bar.position.set(e.x,z+(crawl>.6?.41:e.boss?.82:.7),e.y)
    f.bar.quaternion.copy(camera.quaternion)

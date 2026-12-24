@@ -124,10 +124,11 @@ export function createWard(code,n){
    o.x=c.x+dirs[side][0]*amount;o.y=c.y+dirs[side][1]*amount;o.side=side
   }
   if(o.kind==='Witch'){
-   offset(.22);beds.push({...center(t),x:o.x,y:o.y,side,witch:true})
+   offset(.323);beds.push({...center(t),x:o.x,y:o.y,side,witch:true})
+   offset(.218)
    o.height=.43;continue
   }
-  if(o.kind===relics[3]){o.chest=true;o.height=.16;offset(.285);continue}
+  if(o.kind===relics[3]){o.chest=true;o.height=.16;offset(.325);continue}
   if(!anchors.has(t))continue
   if(tools.includes(o.kind)){offset(.27);o.lean=true;continue}
   if(o.kind==='Chest key'||o.kind==='Hospital map'||o.kind==='Radar')continue
@@ -141,10 +142,10 @@ export function createWard(code,n){
  const roomWall=t=>anchors.has(t)&&!reserved.has(t)&&gap[t]>0
  function spawn(t,boss){
   const side=anchors.get(t),pos=center(t)
-  pos.x+=dirs[side][0]*.265;pos.y+=dirs[side][1]*.265
+  pos.x+=dirs[side][0]*.323;pos.y+=dirs[side][1]*.323
   const health=roll(boss?R.enhancedHits:R.ordinaryHits)
   reserved.add(t);beds.push({...pos,side})
-  enemies.push({...pos,boss,crawl:!boss&&enemies.length%2===1,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:(side+1)*Math.PI/2})
+  enemies.push({...center(t),boss,crawl:!boss&&enemies.length%2===1,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:(side+2)*Math.PI/2})
  }
  // Keep the carrier above the first weapon cache and off all ladder cells.
  const bossTile=upper.filter(t=>roomWall(t)&&t>=2*area).sort((a,b)=>gap[b]-gap[a])[0]
@@ -166,8 +167,33 @@ export function createWard(code,n){
  const occupied=new Set([...landings,...items.map(tile),...beds.map(tile),...panelTiles])
  for(let z=0;z<n;z++){
   const list=maze.obstacles[z]=[]
-  for(const room of maze.rooms.filter(r=>r.z===z)){
-   if(list.length&&rand()<.34)continue
+  // Keep large fixtures parallel to their wall. Use the same footprints
+  // for path clearance, predicted guest movement and authoritative physics.
+  function solid(o,kind,width,depth){
+   const rotated=o.side%2
+   list.push({x:o.x,y:o.y,z:o.z,kind,w:rotated?depth:width,d:rotated?width:depth})
+  }
+  for(const b of beds)if(floor(b)===z)solid(b,'Bed',.65,.27)
+  for(const o of shelves)if(floor(o)===z)solid(o,o.rack?'Rack':'Shelf',.55,.146)
+  for(const o of items)if(o.chest&&floor(o)===z)solid(o,'Chest',.404,.276)
+  for(const o of panels)if(floor(o)===z)solid({...o,x:o.x-.16},'Panel',.65,.13)
+  const suites=maze.rooms.filter(r=>r.z===z)
+  for(const room of suites){
+   const desk=['RECEPTION','TRIAGE'].includes(room.name)
+   if(!desk&&!['THEATRE','ICU'].includes(room.name)&&!room.name.startsWith('WARD'))continue
+   for(let row=room.top;row<=room.bottom;row++){
+    const t=z*area+row*n+(room.right?n-1:0)
+    if(occupied.has(t))continue
+    const inset=desk?.166:.087
+    const fixture={x:room.right?n-inset:inset,y:row+.5,z:z+.5,side:1}
+    room.fixture={...fixture,desk}
+    solid(fixture,desk?'Desk':'Monitor',desk?.91:.33,desk?.25:.106)
+    occupied.add(t)
+    break
+   }
+  }
+  for(const room of suites){
+   if(list.some(o=>o.kind==='Chair')&&rand()<.34)continue
    const candidates=on(z).filter(t=>{
     const c=center(t)
     return !occupied.has(t)&&c.x>=room.a&&c.x<room.b+1&&c.y>=room.top&&c.y<room.bottom+1
@@ -176,7 +202,10 @@ export function createWard(code,n){
    const c=center(candidates[roll([0,candidates.length-1])])
    const x=c.x+(room.right?-.33:.33),y=c.y+(c.y<room.top+1?.33:-.33)
    if(list.some(o=>Math.hypot(o.x-x,o.y-y)<.55))continue
-   list.push({x,y,z:z+.5,w:.27,d:.21,cart:rand()<.45})
+   const chair={x,y,z:z+.5,w:.19,d:.27,kind:'Chair',cart:rand()<.45}
+   if(!list.some(o=>Math.abs(o.x-x)<(o.w+chair.w)/2+.03&&Math.abs(o.y-y)<(o.d+chair.d)/2+.03)){
+    list.push(chair);occupied.add(tile(chair))
+   }
   }
   const lights=[]
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
@@ -196,7 +225,7 @@ export function createWard(code,n){
  }
  function aimed(p,o,meters,cone){
   const d=dist(p,o)
-  const target=o.kind==='Breaker'||o.kind==='Main exit'?0:(o.height??.06)-.5
+  const target=(o.kind==='Breaker'||o.kind==='Main exit'?0:(o.height??.06)-.5)+.17*(p.crouch||0)
   const dot=(facing(p,o)*Math.cos(p.pitch)+target*Math.sin(p.pitch))/Math.hypot(d,target)
   return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19||target<0&&d<.57&&facing(p,o)>d*.7&&p.pitch<.25)
  }
@@ -249,7 +278,7 @@ export function createWard(code,n){
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
-  tell(p,'Picked up '+k+(k==='Hospital map'?' · Full plans unlocked · C for 3D':''))
+  tell(p,'Picked up '+k+(k==='Hospital map'?' · Full plans unlocked · M to inspect':''))
  }
  function gun(p){
   const active=p.bag[p.slot]
@@ -317,6 +346,8 @@ export function createWard(code,n){
    if(!item.rounds)return tell(p,'Empty chamber')
    item.rounds--;p.shot=now+R.shotDelay
   }else if(tools.includes(item?.kind)){
+   if(p.melee>now)return
+   p.melee=now+R.meleeDelay
    p.swing=now+R.swingTime
   }else return tell(p,'Equip a collected item')
   // Sample the length of the prone torso, from the hips to the head.
@@ -331,7 +362,7 @@ export function createWard(code,n){
     const dx=e.x+Math.sin(e.a)*offset-p.x,dy=e.y-Math.cos(e.a)*offset-p.y
     const range=Math.hypot(dx,dy),forward=dx*Math.sin(p.a)-dy*Math.cos(p.a)
     if(forward<=0||range*R.metres>18||Math.abs(dx*Math.cos(p.a)+dy*Math.sin(p.a))>.14)continue
-    const height=.5+Math.tan(p.pitch)*forward
+    const height=.5-.17*(p.crouch||0)+Math.tan(p.pitch)*forward
     if(height>=-.025&&height<=(low?.41:e.boss?.82:.66))return true
    }
    return false
@@ -351,7 +382,8 @@ export function createWard(code,n){
  }
  function move(p,input,dt,predict=false){
   if(!p.hp)return
-  p.running=input.run===true;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
+  p.crouch=(p.crouch||0)+((input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
+  p.running=input.run===true&&p.crouch<.1;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!predict&&Number.isSafeInteger(input.mark)&&input.mark>(p.mark||0)){
    p.mark=input.mark
    const t=input.flag
@@ -377,7 +409,7 @@ export function createWard(code,n){
    if(c.t===1){p.climb=null;p.landed=true}
    return
   }
-  const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed*(input.run===true?1.4:1)/Math.max(1,Math.hypot(input.f,input.r))
+  const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed*(p.running?1.4:1-.48*p.crouch)/Math.max(1,Math.hypot(input.f,input.r))
   const x=p.x+(s*input.f+c*input.r)*step,y=p.y+(-c*input.f+s*input.r)*step
   if(maze.clearAt(x,p.y,floor(p)))p.x=x
   if(maze.clearAt(p.x,y,floor(p)))p.y=y

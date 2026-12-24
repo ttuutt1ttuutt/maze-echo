@@ -15,7 +15,11 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     context = browser.new_context(viewport={"width": 700, "height": 500})
     if "--relay" in sys.argv:
         context.add_init_script("""window.WebSocket = class extends WebSocket {
-            constructor(url, protocols){super("ws://127.0.0.1:18764",protocols)}
+            constructor(url, protocols){
+                super("ws://127.0.0.1:18764",protocols)
+                this.addEventListener('message',e=>{if(window.blackout)e.stopImmediatePropagation()})
+            }
+            send(data){if(!window.blackout)super.send(data)}
         }""")
     pages = [context.new_page()]
     errors = []
@@ -33,14 +37,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.07"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.08"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.07"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.08"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -73,10 +77,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         assert t.locator("#lock,#mapSize").count()==0
         assert "Recover books" in t.inner_text("#task")
         width=t.locator("#paper").bounding_box()["width"]
+        t.click('#larger')
+        assert t.locator("#paper").bounding_box()["width"]>width
+        t.click('#smaller')
+        assert t.is_hidden('#above')
+        t.keyboard.press("c")
         t.keyboard.press("=")
         assert t.locator("#paper").bounding_box()["width"]>width
         t.keyboard.press("m")
-        assert t.is_hidden("#paper")
+        assert t.is_visible("#above") and t.is_visible("#closeMap")
         t.keyboard.press("m")
         assert t.is_visible("#paper")
         t.keyboard.press("h")
@@ -147,6 +156,19 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     if len(pages)==2:
         assert "Jo" in a.inner_text("#partner")
         assert "Sam" in b.inner_text("#partner")
+        if '--soak' in sys.argv:
+            b.evaluate("window.blackout=true")
+            a.wait_for_function("document.getElementById('log').textContent.includes('Connection interrupted')")
+            b.evaluate("window.blackout=false")
+            for t in pages:
+                t.wait_for_function("document.getElementById('log').textContent.includes('Connection restored')")
+            a.wait_for_timeout(65000)
+            assert all(t.is_hidden('#lobby') for t in pages)
+            b.reload()
+            b.fill("#nickname","Jo")
+            b.click("#join")
+            b.wait_for_selector("#paper")
+            b.wait_for_function("document.querySelector('#timer').textContent > '00:00:05'")
         b.keyboard.press("Enter")
         b.keyboard.type("Meet by the ladder")
         b.keyboard.press("Enter")

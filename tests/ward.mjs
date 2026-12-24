@@ -129,7 +129,7 @@ const before=dist(mob,h),swung=h.swing
 assert.equal(mob.stun,a.time+rules.stun)
 assert.equal(swung,a.time+rules.swingTime)
 control.use++;advance(1)
-assert.equal(dist(mob,h),before);assert(h.swing>swung);assert.equal(mob.hp,1)
+assert.equal(dist(mob,h),before);assert.equal(h.swing,swung);assert.equal(mob.hp,2)
 advance(19)
 assert(h.hp>=70&&h.hp<=75)
 const wounded=h.hp
@@ -142,7 +142,7 @@ Object.assign(h,arena.center(left));Object.assign(mob,arena.center(left+1))
 assert(!arena.visible(h,mob))
 h.bag[0]={kind:'Revolver',rounds:2,count:1};control.slot=0;control.a=Math.PI/2;control.use++
 advance(1)
-assert(h.bag[0].rounds===1&&mob.hp===1)
+assert(h.bag[0].rounds===1&&mob.hp===2)
 console.log('Wake-up, stun, healing, swipe cooldown and blocked shots passed')
 
 // Both ladder orientations work with W. Holding W at the landing must
@@ -290,6 +290,12 @@ for(const distance of [.6,1.5,2.2])for(const angle of [Math.PI,Math.PI/2]){
 }
 for(const n of [5,8,12,16]){
  const g=createWard('carts',n)
+ for(const list of g.maze.obstacles)for(const [i,o] of list.entries()){
+  assert(!g.maze.clearAt(o.x,o.y,floor(o)),o.kind)
+  assert(!g.maze.shafts.has(g.tile(o))&&!g.maze.shafts.has(g.tile(o)-n*n))
+  for(const q of list.slice(i+1))
+   assert(Math.abs(q.x-o.x)>=(q.w+o.w)/2||Math.abs(q.y-o.y)>=(q.d+o.d)/2)
+ }
  for(const [t,neighbors] of g.neighbors.entries()){
   const a=g.center(t)
   for(const u of neighbors){
@@ -360,3 +366,20 @@ console.log('Guest map pickup and shared flag placement/removal passed')
  }
  assert.equal(host.state.items.filter(o=>o.id.startsWith('drop-')).length,1)
 }
+
+{
+ const g=createWard('crouch',5),p=g.state.players[0]
+ const keys={...control,slot:0,crouch:true,run:true,use:0}
+ p.bag[0]={kind:'Crowbar',count:1}
+ g.move(p,keys,.025,true)
+ assert(p.crouch>0&&p.crouch<1&&!p.running)
+ const height=p.crouch
+ g.move(p,{...keys,crouch:false},.025,true)
+ assert(p.crouch>0&&p.crouch<height)
+ keys.use++;g.tick(.025,[keys])
+ const first=p.swing
+ keys.use++;g.tick(.025,[keys]);assert.equal(p.swing,first)
+ for(let i=0;i<41;i++)g.tick(.025,[keys])
+ keys.use++;g.tick(.025,[keys]);assert(p.swing>first)
+}
+console.log('Smooth crouch and melee cooldown passed')

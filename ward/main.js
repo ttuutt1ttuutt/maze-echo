@@ -36,6 +36,9 @@ function resize(){
 }
 
 resize()
+$('smaller').onclick=()=>{zoom-=20;resize()}
+$('larger').onclick=()=>{zoom+=20;resize()}
+$('closeMap').onclick=()=>{$('paper').classList.remove('expanded');$('level').click()}
 function notify(text,ms=3000){
  $('status').textContent=text;status=text;until=performance.now()+ms
 }
@@ -67,7 +70,7 @@ function start(){
   log=chat(profile,host,duo,()=>room.send({type:'chat',...log.out()}))
   if(!duo)log.line('Entered Ward 13 · E to pick up items or use switches')
   if(duo){
-   network=motion(game)
+   network=motion(game);waitingForGuest=host
    Object.assign(game.state.players[host?1:0],partner)
    log.line(profile.name+(host?' (host)':'')+' joined the ward')
    log.line(partner.name+(host?'':' (host)')+' joined the ward')
@@ -82,27 +85,46 @@ function start(){
  until=performance.now()+4500
  requestAnimationFrame(frame)
 }
+let interrupted=false,waitingForGuest=false
 function packet(d){
  if(!d)return
  if(d.profile&&typeof d.profile.name==='string'&&/^#[0-9a-f]{6}$/i.test(d.profile.color)){
   partner={name:d.profile.name.slice(0,20),color:d.profile.color,outfit:d.profile.outfit,accessory:d.profile.accessory}
  }
  if(log&&partner){log.confirm(d.read);log.receive(partner,d.messages)}
+ if(d.type==='replace'&&host&&active){
+  network.resetGuest();log.resetGuest();waitingForGuest=true
+  return
+ }
  if(d.type==='gone'){
-  if(active){log.line(partner.name+' left the ward');game.state.end='Connection lost';display(game.state.players[host?0:1],local.slot,'')}
+  interrupted=true;stop()
+  log?.line('Connection interrupted · holding the run')
   $('enter').disabled=true;return
+ }
+ if(d.type==='back'){
+  interrupted=false
+  if(host)$('enter').disabled=false
+  log?.line('Connection restored')
+  if(host&&!active)room.send({type:'ready',n,profile})
+  sync();return
  }
  if(host){
   if(d.type==='join'&&partner){
    $('enter').disabled=false
+   if(active){Object.assign(game.state.players[1],partner);sync();return}
    notify(partner.name+' joined · Start when ready')
    room.send({type:'ready',n,profile})
   }
-  if(d.type==='input'&&active&&network.apply(d.steps))sync()
+  if(d.type==='input'&&active){waitingForGuest=false;if(network.apply(d.steps))sync()}
  }else{
   if(d.type==='ready'&&partner)notify('Connected · Waiting for '+partner.name)
   if(d.type==='state'&&partner&&[5,8,12,16].includes(d.n)){
-   if(!active){n=d.n;start()}
+   if(!active){
+    n=d.n;start()
+    const saved=d.state?.players?.[1]
+    if(saved)Object.assign(local,{slot:saved.slot,a:saved.a,pitch:saved.pitch,crouch:saved.crouch>.5})
+    sync()
+   }
    if(!active||n!==d.n)return
    const s=d.state
    if(!s||!Array.isArray(s.players)||s.players.length!==2||!Array.isArray(s.enemies)||!Array.isArray(s.items))return
@@ -126,7 +148,7 @@ async function lobby(create){
  notify('Connecting to the relay…')
  try{
   room=await connect(code,host,packet,notify,profile)
-  setInterval(sync,host?50:32)
+  setInterval(sync,host?100:65)
  }catch{notify('Relay unavailable. Reload to try solo play.')}
 }
 $('code').value=location.hash.slice(1,11)
@@ -150,7 +172,8 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(url);notify('Room link copied')}
  catch{notify('Share the code above with your partner')}
 }
-const inspect=()=>!$('chat').hidden||!$('guide').hidden
+const expanded=()=>$('paper').classList.contains('expanded')
+const inspect=()=>expanded()||!$('chat').hidden||!$('guide').hidden
 function stop(){keys.clear();local.f=local.r=0;drag=null}
 let drag=null
 window.addEventListener('blur',stop)
@@ -172,11 +195,12 @@ document.onkeydown=e=>{
  if(k.startsWith('arrow'))e.preventDefault()
  if(e.repeat)return
  if(k==='l'&&!inspect()){toggleLock();return}
- if(k==='c'&&!inspect()){
-  $('paper').hidden=false;$('dimension').click();return
- }
- if(k==='m'){
-  $('paper').hidden=!$('paper').hidden
+ if(k==='c'&&!inspect()){local.crouch=!local.crouch;return}
+ if((k==='m'||k==='escape'&&expanded())&&$('guide').hidden){
+  stop()
+  $('paper').classList.toggle('expanded')
+  if(expanded())document.exitPointerLock?.()
+  else $('level').click()
   return
  }
  if(['+','=','-'].includes(k)){
@@ -243,6 +267,8 @@ function previewWeapon(p,now){
   feedback.shot=feedback.time+rules.shotDelay
   sound?.shot()
  }else{
+  if(feedback.melee>feedback.time)return
+  feedback.melee=feedback.time+rules.meleeDelay
   feedback.swing=feedback.time+rules.swingTime
   sound?.swipe()
  }
@@ -260,6 +286,7 @@ function frame(now){
  local.pitch=clamp(local.pitch+dt*1.85*(keys.has('arrowup')-keys.has('arrowdown')))
  const inputs=duo?[local,null]:[local]
  for(let left=dt;left>0;left-=.04){
+  if(interrupted||waitingForGuest)break
   if(host)game.tick(Math.min(.04,left),inputs)
   else if(!s.end)network.predict(local,Math.min(.04,left))
  }
@@ -298,7 +325,7 @@ function frame(now){
   useBasic(error)
   render(s,index,local.a,local.pitch,duo,host?null:feedback)
  }
- display(p,local.slot,until>now?status:'')
+ display(p,local.slot,interrupted?"Reconnecting…":waitingForGuest?"Waiting for partner…":until>now?status:'')
  if(!s.end)requestAnimationFrame(frame)
  else if(room)setTimeout(()=>room.stop(),1500)
 }

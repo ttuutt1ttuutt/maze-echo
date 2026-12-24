@@ -46,5 +46,9 @@ export function motion(game){
   }
   return action
  }
- return {snapshot,predict,reconcile,apply,steps:()=>pending.slice(0,160),ack:()=>ack}
+ function resetGuest(){
+  ack=0;budget=.5;last=performance.now()
+  Object.assign(player(),{pick:0,use:0,drop:0,mark:0})
+ }
+ return {snapshot,predict,reconcile,apply,resetGuest,steps:()=>pending.slice(0,64),ack:()=>ack}
 }

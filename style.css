@@ -112,3 +112,8 @@ meter{width:11vw;accent-color:#a3e0ba}
 #planTools #dimension{background:#32473f;color:#fff6dc}
 #planTools button:hover{background:#996b42;color:white}
 #planTools button:disabled{opacity:.4;cursor:default}
+#floors{display:none}
+#game #paper.expanded{position:fixed;top:50%;left:50%;right:auto;transform:translate(-50%,-50%);width:min(calc(var(--size) + 300px),92vw,calc(95vh - 92px));z-index:12;box-shadow:0 0 0 120vmax #030807ab;clip-path:none}
+.expanded #floors{display:flex;padding:0 6px 7px;gap:3px}
+#floors button{flex:1;padding:6px 0;font: bold 14px monospace;background:#32473f;color:#fff6dc}
+#floors button:disabled{opacity:.5}
