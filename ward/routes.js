@@ -14,18 +14,25 @@ export function routes(maze,n,code,occupied,items,center,gap,distances){
   return o
  }
  // A paired exterior service shaft bypasses at least one entire storey.
- for(const t of cells){
-  if(!outside(t)||!free(t))continue
-  const dest=cells.find(u=>u%area===t%area&&Math.abs(u-t)>=area*2&&free(u))
-  if(dest===undefined)continue
-  const a=wall(t,'Vent'),b=wall(dest,'Vent')
-  a.other=b.id;b.other=a.id
-  break
+ const columns=new Set()
+ function link(kind,span){
+  for(const t of cells){
+   if(!outside(t)||!free(t)||columns.has(t%area))continue
+   const dest=cells.find(u=>u%area===t%area&&Math.abs(u-t)>=area*span&&free(u))
+   if(dest===undefined)continue
+   const a=wall(Math.max(t,dest),kind),b=wall(Math.min(t,dest),kind)
+   a.other=b.id;b.other=a.id;b.lower=true
+   columns.add(t%area)
+   return true
+  }
  }
+ link('Vent',2)
+ link('Window',1)
  const station=cells.find(t=>outside(t)&&free(t))
  if(station!==undefined)wall(station,'First aid')
  // Coils live on the floor, with one reserved during quest placement.
- const needed=Math.ceil(n/2)+1
+ for(let j=1;j<Math.ceil(n/2);j++)if(!link('Window',1))break
+ const needed=columns.size
  for(let z=0;z<needed+1;z++){
   const t=cells.find(t=>free(t)&&gap[t]>=3&&Math.floor(t/area)===z%n)??cells.find(t=>free(t)&&gap[t]>=3)
   if(t==null)break
@@ -44,8 +51,9 @@ export function routes(maze,n,code,occupied,items,center,gap,distances){
     const u=t+dx+dy*n
     if(a.x+dx>=n||a.y+dy>=n||!free(u))continue
     const edge=maze.edge(Math.floor(a.x),Math.floor(a.y),dx?1:2,z)
-    if(maze.walls.has(edge)!==(kind==='Window')||!filter(a,dx,dy))continue
+    if(maze.walls.has(edge)||!filter(a,dx,dy))continue
     const o={x:a.x+dx*.5,y:a.y+dy*.5,z:a.z,dx,dy,t,u,kind,edge,id:fixtures.length,height:.48}
+    o.swing=dx&&a.x<maze.px?1:-1
     fixtures.push(o);cuts.set(edge,o);occupied.add(t);occupied.add(u)
     return true
    }
@@ -55,10 +63,17 @@ export function routes(maze,n,code,occupied,items,center,gap,distances){
   const wing=(a,dx)=>dx&&Math.abs(a.x+.5-maze.px)===.5
   const any=()=>true
   if(!partition(z,'Door',wing))partition(z,'Door',any)
-  if(z%2===0)partition(z,'Window',any)
+
   if(z%2||n>=8)partition(z,'Fallen cabinet',a=>a.x!==maze.px)
  }
  return {fixtures,cuts}
+}
+
+export function opening(l,time){
+ if(l.at==null)return l.open?1:0
+ const t=Math.min(1,Math.max(0,(time-l.at)/.54))
+ const u=t*t*(3-2*t)
+ return l.open?u:1-u
 }
 
 export function passage(game,state){
@@ -67,10 +82,19 @@ export function passage(game,state){
  const near=(o,x,y,pad)=>Math.abs(o.dx?x-o.x:y-o.y)<pad&&Math.abs(o.dx?y-o.y:x-o.x)<.5
  function blocked(x,y,z,crouch,r=.185){
   for(const o of fixtures){
-   if(Math.floor(o.z)!==z||!near(o,x,y,r+.045))continue
+   if(Math.floor(o.z)!==z)continue
+   const depth=-(x-o.x)*o.dx-(y-o.y)*o.dy
    const lateral=Math.abs(o.dx?y-o.y:x-o.x)
-   if(o.kind==='Door'&&(!controls(o).open||lateral+r>.32))return true
-   if(o.kind==='Fallen cabinet'&&(crouch<.8||lateral+r>.405))return true
+   if(o.kind==='Door'&&Math.abs(depth)<.32+r&&lateral<.5+r){
+    if(Math.abs(depth)<r+.04&&lateral+r>.303)return true
+    // Mirror both leaves onto the same hinge and project onto the moving panel.
+    const angle=opening(controls(o),state.time)*Math.PI/2
+    const x=.307-lateral,y=depth*o.swing,c=Math.cos(angle),s=Math.sin(angle)
+    const along=Math.max(0,Math.min(.305,x*c+y*s))
+    if(Math.hypot(x-along*c,y-along*s)<r+.02)return true
+   }
+   if(!near(o,x,y,r+.105))continue
+   if(o.kind==='Fallen cabinet'&&(crouch<.8||lateral+r>.244))return true
   }
   return false
  }
@@ -80,8 +104,9 @@ export function passage(game,state){
   if(o.kind==='Door')return l.open?'Close door':'Open door'
   if(o.kind==='Fallen cabinet')return 'C · Crawl underneath'
   if(!l.open)return 'Open '+o.kind.toLowerCase()
+  if(!l.tied&&o.lower)return 'Tie rope above on F'+(1+Math.floor(fixtures[o.other].z))
   if(!l.tied)return state.ropes?'Tie rope':'Find a rope'
-  return o.kind==='Vent'?'Crouch · Shaft to F'+(1+Math.floor(fixtures[o.other].z)):'Crouch · Cross window'
+  return 'Crouch · '+o.kind+' to F'+(1+Math.floor(fixtures[o.other].z))
  }
  function operate(p,o,tell,storeItem){
   const l=state.latches[o.id]??={}
@@ -94,22 +119,24 @@ export function passage(game,state){
   }
   if(o.kind==='Fallen cabinet')return tell(p,prompt(o))
   if(o.kind==='Door'){
+   if(state.time-l.at<.54)return
    if(l.open&&[...state.players,...state.enemies,...state.items,...game.chairs].some(a=>Math.floor(a.z)===Math.floor(o.z)&&near(o,a.x,a.y,.24)))return tell(p,'Doorway blocked')
    l.open=!l.open;l.at=state.time
    return
   }
   if(!l.open){l.open=true;l.at=state.time;return}
   if(!l.tied){
+   if(o.lower)return tell(p,prompt(o),true)
    if(!state.ropes)return tell(p,'Find a coil of rope',true)
    if(state.players.some(a=>a.travel?.id===o.id||a.travel?.id===o.other&&o.other!=null))return
    state.ropes--;p.travel={kind:'Tie rope',t:0,duration:1.15,id:o.id}
    return
   }
   if(p.crouch<.8)return tell(p,'Press C to crouch first')
-  const vent=o.kind==='Vent',from=o.dx?(p.x<o.x):(p.y<o.y)
-  const dst=center(vent?fixtures[o.other].t:from?o.u:o.t)
+  const vent=o.kind==='Vent'
+  const dst=center(fixtures[o.other].t)
   if(!maze.clearAt(dst.x,dst.y,Math.floor(dst.z)))return tell(p,'Landing obstructed')
-  p.travel={kind:o.kind,id:o.id,t:0,duration:vent?1.8+.34*Math.abs(dst.z-p.z):1.26,
+  p.travel={kind:o.kind,id:o.id,t:0,duration:(vent?2.4:1.8)+.44*Math.abs(dst.z-p.z),
    x:p.x,y:p.y,z:p.z,dst}
  }
  function travel(p,dt,predict){
@@ -117,13 +144,14 @@ export function passage(game,state){
   a.t=Math.min(1,a.t+dt/a.duration)
   const t=a.t,smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
   const mix=(x,y,u)=>x+(y-x)*u
-  if(a.kind==='Vent'){
-   const out=smooth(t*4),back=smooth(t*4-3)
-   p.x=mix(mix(a.x,o.x+o.dx*.32,out),a.dst.x,back)
-   p.y=mix(mix(a.y,o.y,out),a.dst.y,back)
-   p.z=mix(a.z,a.dst.z,smooth(t*2-.5))
-  }else if(a.kind==='Window'){
-   p.x=mix(a.x,a.dst.x,smooth(t));p.y=mix(a.y,a.dst.y,smooth(t))
+  if(a.dst){
+   // Cross the sill or crawl through the horizontal duct before descending.
+   const out=smooth(t/.29),back=smooth((t-.71)/.29),vent=a.kind==='Vent'
+   const depth=vent?.78:.34
+   p.x=mix(mix(a.x,o.x+o.dx*depth,out),a.dst.x,back)
+   const align=smooth(t/.115),leave=smooth((t-.79)/.21)
+   p.y=mix(mix(a.y,o.y+(vent?0:-o.dx*.187),align),a.dst.y,leave)
+   p.z=mix(a.z,a.dst.z,smooth((t-.29)/.42))
   }
   if(t<1)return
   if(!predict&&a.kind==='Tie rope'){

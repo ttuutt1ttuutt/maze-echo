@@ -9,7 +9,7 @@ export function collapse(rig,e,time,maze){
   function joint(x,h,z,r){
    const point=new V(x,h,z).applyAxisAngle(up,yaw).add(new V(e.x,y,e.y))
    const prev=point.clone()
-   const push=(.16+h)*.011
+   const push=(.16+h)*.014
    prev.x-=Math.sin(e.impact)*push;prev.z+=Math.cos(e.impact)*push
    const j={point,prev,r}
    points.push(j)
@@ -94,7 +94,7 @@ export function collapse(rig,e,time,maze){
  // As contact friction arrests the torso, constrain the limbs to the
  // floor plane. A free ball joint at the shoulder can otherwise twist a
  // forearm vertically through the chest, especially next to a wall.
- const settle=T.MathUtils.smoothstep(j.frame,23,63)
+ const settle=T.MathUtils.smoothstep(j.frame,32,84)
  if(settle&&rig.pose){
   const direction=e.crawl?-1:1
   const yaw=Math.atan2(direction*spine.x,direction*spine.z)
@@ -104,13 +104,14 @@ export function collapse(rig,e,time,maze){
   const pelvis=new V(e.x,y+.175*size,e.y)
   pelvis.addScaledVector(new V(0,1,0).applyQuaternion(rest),-.92*size)
   body.position.lerp(pelvis,settle)
-  const relax=(part,x,z)=>part.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(x,0,z)),settle)
-  relax(rig.head,-.14*direction,.19)
+  const relax=(part,x,z)=>part.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(x,0,z)),settle*(rig.arms.includes(part)?.83:.91))
+  const bias=Math.sin(e.impact-e.a)
+  relax(rig.head,-.14*direction,.19+.29*bias)
   for(let i=0;i<2;i++){
    const side=i?1:-1
    relax(rig.legs[i],-.027*direction,side*(i?.22:.08))
    relax(rig.knees[i],-.085*direction,side*.065)
-   relax(rig.arms[i],-.17*direction,side*(i?.63:1.06))
+   relax(rig.arms[i],-.17*direction,side*(i?.63:1.06)+.24*bias)
    relax(rig.pose.fore[i],-.075*direction,side*.23)
   }
  }

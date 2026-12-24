@@ -37,7 +37,10 @@ export function createWard(code,n){
    const horizontal=u<v,k=t+(horizontal?sx:sy*n)
    if(!neighbors[t]?.includes(k))return false
    const gate=cuts.get(edge(t%n,Math.floor(t/n)%n,horizontal?(sx>0?1:3):(sy>0?2:0),floor(a)))
-   if(gate?.kind==='Door'&&!pass.controls(gate).open)return false
+   if(gate?.kind==='Door'){
+    const at=horizontal?u:v
+    if(pass.blocked(a.x+dx*at,a.y+dy*at,floor(a),1,.001))return false
+   }
    if(horizontal)u+=1/Math.abs(dx);else v+=1/Math.abs(dy)
    t=k
   }
@@ -170,6 +173,7 @@ export function createWard(code,n){
  // Place furniture away from occupied cells. The footprint plus the player
  // radius never reaches a cell centre line, keeping every graph edge walkable.
  const occupied=new Set([tile(start),...landings,...items.map(tile),...beds.map(tile),...panelTiles])
+ let monitors=0,seatCount=0
  const {fixtures,cuts}=routes(maze,n,code,occupied,items,center,gap,distances)
  for(let z=0;z<n;z++){
   const list=maze.obstacles[z]=[]
@@ -187,19 +191,20 @@ export function createWard(code,n){
   for(const room of suites){
    const desk=['RECEPTION','TRIAGE'].includes(room.name)
    if(!desk&&!['THEATRE','ICU'].includes(room.name)&&!room.name.startsWith('WARD'))continue
+   if(!desk&&(monitors>=20||suites.filter(r=>r.fixture&&!r.fixture.desk).length>=Math.ceil(20/n)))continue
    for(let row=room.top;row<=room.bottom;row++){
     const t=z*area+row*n+(room.right?n-1:0)
     if(occupied.has(t))continue
     const inset=desk?.166:.087
     const fixture={x:room.right?n-inset:inset,y:row+.5,z:z+.5,side:1}
-    room.fixture={...fixture,desk}
+    room.fixture={...fixture,desk,design:desk?0:monitors++%4}
     solid(fixture,desk?'Desk':'Monitor',desk?.91:.33,desk?.25:.106)
     occupied.add(t)
     break
    }
   }
   for(const room of suites){
-   if(list.some(o=>o.kind==='Chair')&&rand()<.34)continue
+   if(seatCount>=30||list.filter(o=>o.kind==='Chair').length>=Math.ceil(30/n))continue
    const candidates=on(z).filter(t=>{
     const c=center(t)
     return !occupied.has(t)&&c.x>=room.a&&c.x<room.b+1&&c.y>=room.top&&c.y<room.bottom+1
@@ -210,7 +215,7 @@ export function createWard(code,n){
    if(list.some(o=>Math.hypot(o.x-x,o.y-y)<.55))continue
    const chair={x,y,z:z+.5,w:.19,d:.27,kind:'Chair',cart:rand()<.45}
    if(!list.some(o=>Math.abs(o.x-x)<(o.w+chair.w)/2+.03&&Math.abs(o.y-y)<(o.d+chair.d)/2+.03)){
-    list.push(chair);occupied.add(tile(chair))
+    chair.design=seatCount++%6;list.push(chair);occupied.add(tile(chair))
    }
   }
   const lights=[]
@@ -226,6 +231,9 @@ export function createWard(code,n){
  const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,bag:[null,null,null],reserve:0,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
  const state={latches:{},ropes:0,refill:0,players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,flags:[],radar:false,end:''}
  const chairs=maze.obstacles.flat().filter(o=>o.kind==='Chair')
+ for(const list of [beds,shelves.filter(o=>o.rack),shelves.filter(o=>!o.rack)]){
+  list.forEach((o,i)=>o.design=i%Math.max(2,Math.ceil(list.length/5)))
+ }
  const pass=passage({maze,center,fixtures,chairs},state)
  const physics=dynamics({maze,pass,chairs,n,tile},state)
  const tell=(p,text,error=false)=>{
@@ -376,7 +384,7 @@ export function createWard(code,n){
  function move(p,input,dt,predict=false){
   if(!p.hp)return
   if(p.travel){pass.travel(p,dt,predict);return}
-  const underneath=fixtures.some(o=>o.kind==='Fallen cabinet'&&floor(o)===floor(p)&&pass.near(o,p.x,p.y,.235))
+  const underneath=p.crouch>=.8&&fixtures.some(o=>o.kind==='Fallen cabinet'&&floor(o)===floor(p)&&pass.near(o,p.x,p.y,.30))
   p.crouch=(p.crouch||0)+((underneath||input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
   p.running=input.run===true&&p.crouch<.1;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!predict&&Number.isSafeInteger(input.mark)&&input.mark>(p.mark||0)){
@@ -464,7 +472,7 @@ export function createWard(code,n){
   })
   for(const e of state.enemies){
    if(!e.hp&&e.died&&now-e.died>=(state.key?R.enragedRevive:R.revive)){
-    Object.assign(e,{hp:e.maxHp,awake:now,mode:'waking',rising:true,attack:0,bite:0,waypoint:null})
+    Object.assign(e,{hp:e.maxHp,awake:now,mode:'waking',rising:true,seenUntil:0,attack:0,bite:0,waypoint:null})
     delete e.died;delete e.vx;delete e.vy
    }
    if(e.hp<=0||e.stun>now)continue
@@ -477,7 +485,7 @@ export function createWard(code,n){
    }
    const t=tile(e),sense=state.alarm?1.55:1
    const nearby=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])
-   const target=nearby[0]
+
    if(!e.awake){
     if(state.key||nearby.some(v=>floor(v.p)===floor(e)&&((dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965))))e.awake=now
     else continue
@@ -493,11 +501,23 @@ export function createWard(code,n){
     e.bite=0;e.snap=now;e.attack=now+R.swipeCooldown
    }
    if(now<(e.snap??-1)+R.recovery){e.mode=now-e.snap<.16?'bite':'recover';continue}
-   const chase=target&&(state.key||target.d[t]<=8*sense||floor(target.p)!==floor(e))
+   // Hearing wakes patients. Only a clear 110 degree view acquires a target.
+   const target=nearby.find(({p})=>dist(e,p)<=8*sense&&facing(e,p)>=dist(e,p)*.574&&visible(e,p))
+   if(target){
+    e.lastSeen=target.root;e.seenUntil=now+5
+    e.waypoint=null
+   }
+   if(!target)for(const q of alive){
+    if(q.climb&&e.seenUntil>now&&e.lastSeen===tile(q)&&visible(e,q)&&facing(e,q)>=dist(e,q)*.574){
+     e.lastSeen+=q.climb.dir*area;e.seenUntil=now+7
+    }
+   }
+   const tracking=!target&&now<e.seenUntil&&e.lastSeen!==t
+   const chase=!!target||tracking
    let p,d
    if(chase){
-    p=target.p;d=target.d
-    if(dist(p,e)*R.metres<=R.swipeDistance&&visible(e,p)){
+    p=target?.p??center(e.lastSeen);d=target?.d??distances(e.lastSeen,true)
+    if(target&&dist(p,e)*R.metres<=R.swipeDistance&&visible(e,p)){
      e.a=Math.atan2(p.x-e.x,e.y-p.y)
      if(e.attack<=now){
       e.bite=now+R.windup;e.victim=state.players.indexOf(p);e.mode='windup'

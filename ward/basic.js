@@ -13,7 +13,7 @@ export function basic(canvas,game){
   c.fillStyle=red?'#351c19':'#192421';c.fillRect(0,0,w,h)
   c.fillStyle=red?'#46211b':'#373b34';c.fillRect(0,mid,w,h)
   const eye=.5-.17*(p.crouch||0)
-  if(p.travel?.kind==='Vent'&&(p.x<0||p.x>=n)){
+  if(p.travel?.dst&&(p.x<0||p.x>=n)){
    for(let j=1;j<9;j++){
     const size=h*((j+p.travel.t*6%1)/8)**2
     c.strokeStyle='#7e8f81';c.strokeRect(w/2-size,h/2-size,size*2,size*2)

@@ -40,6 +40,21 @@ runInThisContext(readFileSync('maze.js','utf8'))
 }
 for(const n of [5,8,12,16])for(let i=0;i<(n>8?4:80);i++){
  const g=createWard('tape'+i,n),s=g.state
+ for(const group of [g.chairs,g.beds,g.shelves.filter(o=>o.rack),g.shelves.filter(o=>!o.rack),
+    g.maze.rooms.map(o=>o.fixture).filter(o=>o&&!o.desk)]){
+  const count=new Map()
+  for(const o of group){
+   count.set(o.design,(count.get(o.design)||0)+1)
+   assert(count.get(o.design)<=5)
+  }
+ }
+ for(const o of g.fixtures.filter(o=>o.other!=null)){
+  const pair=g.fixtures[o.other]
+  assert.equal(pair.other,o.id)
+  assert.equal(pair.kind,o.kind)
+  assert.equal(pair.t%(n*n),o.t%(n*n))
+  assert(o.lower?o.z<pair.z:o.z>pair.z)
+ }
  const visited=new Set([g.tile(s.players[0])])
  for(const t of visited){
   for(const j of g.neighbors[t])visited.add(j)
@@ -113,7 +128,7 @@ console.log('Ward generation, collision, objectives and escape passed')
 // Contact, elapsed-time effects and damage must respect walls and cooldowns.
 const arena=createWard('watch',5),a=arena.state,h=a.players[0],mob=a.enemies[1]
 a.enemies.forEach(m=>m.hp=0)
-Object.assign(mob,{hp:3,x:h.x,y:h.y-1,z:h.z})
+Object.assign(mob,{hp:3,a:Math.PI,x:h.x,y:h.y-1,z:h.z})
 const control={a:0,pitch:0,f:0,r:0,pick:0,use:0,slot:3}
 const advance=steps=>{for(let j=0;j<steps;j++)arena.tick(.05,[control])}
 advance(34)
@@ -170,7 +185,7 @@ assert(s.alarm&&s.key)
 assert(g.maze.rooms.some(r=>r.name==='TRIAGE'))
 assert(g.maze.rooms.some(r=>r.name==='THEATRE'))
 Object.assign(h,{...arena.center(22),hp:100})
-Object.assign(mob,{...arena.center(22),y:h.y-.4,awake:.01,attack:0,stun:0,bite:0,snap:0})
+Object.assign(mob,{...arena.center(22),y:h.y-.4,a:Math.PI,awake:.01,attack:0,stun:0,bite:0,snap:0})
 advance(1);assert.equal(mob.mode,'windup')
 h.y+=.25;advance(11)
 assert.equal(h.hp,100);assert(['bite','recover'].includes(mob.mode))
@@ -190,7 +205,9 @@ console.log('Dual ladder controls, landing latch, bite dodge and regeneration pa
  const step=()=>ward.tick(.05,[wait])
  step();assert.equal(enemy.mode,'dormant')
  state.alarm=true;step();assert.equal(enemy.mode,'waking')
- enemy.awake=-2
+ enemy.awake=-2;enemy.a=0
+ step();assert.equal(enemy.mode,'patrol')
+ enemy.a=Math.PI
  step();assert.equal(enemy.mode,'chase')
  Object.assign(player,ward.center(47))
  step();assert.equal(enemy.mode,'chase')
@@ -211,8 +228,10 @@ console.log('Hearing escalation and extraction patrol speed passed')
  me.bag[0]={kind:'Revolver',rounds:7,count:1}
  keys.drop++;run(1)
  const gun=state.items.find(o=>o.id.startsWith('drop-'))
+ run(5);assert(Math.abs(gun.roll)>.2)
  assert(gun.flight&&gun.height>0&&gun.rounds===7&&!me.bag[0])
  run(65)
+ assert(Math.abs(Math.sin(gun.roll))<.01)
  assert(!gun.flight&&!gun.height&&world.maze.clearAt(gun.x,gun.y,floor(gun)))
  assert(gun.y<me.y)
  Object.assign(me,{x:gun.x,y:gun.y+.08})
@@ -265,7 +284,7 @@ console.log('Hearing escalation and extraction patrol speed passed')
 {
  const world=createWard('direct',8),state=world.state,me=state.players[0],e=state.enemies[1]
  Object.assign(me,world.center(9))
- Object.assign(e,world.center(0),{awake:-3,hp:1})
+ Object.assign(e,world.center(0),{awake:-3,hp:1,a:Math.PI*.75})
  const keys={...control,a:-Math.PI/4,slot:1,use:0}
  world.tick(.04,[keys])
  assert(e.x>.5&&Math.abs(e.x-e.y)<1e-6)
@@ -406,12 +425,18 @@ console.log('Smooth crouch and melee cooldown passed')
  assert(!world.pass.blocked(cabinet.x,cabinet.y,floor(cabinet),1))
  for(const kind of ['Window','Vent']){
   const o=face(kind)
-  press();press();assert(!p.travel)
+  const lower=world.fixtures[o.other]
+  Object.assign(p,world.center(lower.t))
+  s.ropes=1;press();press();assert(!p.travel);assert.equal(s.ropes,1)
+  Object.assign(p,world.center(o.t))
+  s.ropes=0;press();press();assert(!p.travel)
   s.ropes=1;press();assert.equal(p.travel.kind,'Tie rope')
   run(50);assert(world.pass.controls(o).tied&&!s.ropes)
   keys.crouch=true;run(14);press();assert.equal(p.travel.kind,kind)
-  run(200);assert(!p.travel)
-  assert.equal(world.tile(p),o.u??world.fixtures[o.other].t)
+  run(20);assert.equal(p.z,o.z)
+  run(280);assert(!p.travel)
+  assert.equal(world.tile(p),lower.t)
+  press();run(300);assert.equal(world.tile(p),o.t)
  }
  face('First aid');press();press()
  assert.equal(p.bag[0].count,1)
@@ -425,7 +450,7 @@ console.log('Smooth crouch and melee cooldown passed')
  const g=createWard('ladder',5),s=g.state,e=s.enemies[0],p=s.players[0]
  s.enemies.forEach(a=>a.hp=0)
  const t=[...g.maze.shafts][0]
- Object.assign(e,g.center(t),{hp:3,awake:-5,mode:'chase'})
+ Object.assign(e,g.center(t),{hp:3,awake:-5,mode:'chase',lastSeen:t+25,seenUntil:5})
  Object.assign(p,g.center(t+25))
  const step=()=>g.tick(.025,[{...input,a:0,f:0,r:0,pick:0,use:0,slot:3}])
  for(let i=0;i<95;i++)step()

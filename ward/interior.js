@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.js'
-import {timer} from './routes.js'
+import {timer,opening} from './routes.js'
 
 // Local +Z faces into the room. Keep moving parts outside the static batch.
 export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,instance}){
@@ -45,24 +45,28 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
    parts.push(part)
    if(o.kind==='First aid'){station(g,live,part);continue}
    if(o.kind==='Fallen cabinet'){
-    for(const s of [-1,1]){
-     block(g,trim,.449*s,.23,0,.093,.46,.22)
-     block(g,steel,.449*s,.028,0,.1,.052,.24)
+    // The fallen locker rests on the floor and a tipped equipment trolley.
+    const locker=group(g,-.035,.455)
+    locker.rotation.z=.765
+    const enamel=[0x88755c,0x777f71,0x536761,0x978979][z%4]
+    block(locker,trim,0,0,0,1.1,.204,.212)
+    for(const face of [-1,1]){
+     block(locker,enamel,0,0,.108*face,1.067,.183,.009)
+     block(locker,steel,-.27,.047,.124*face,.138,.016,.023)
+     for(let j=0;j<3+z%4;j++)block(locker,trim,.346+j*.026,0,.114*face,.012,.116,.006)
+     for(const x of [-.465,.465])block(locker,brass,x,-.086,.116*face,.051,.012,.01)
     }
-    const locker=group(g,0,.61)
-    locker.rotation.z=.042
-    block(locker,trim,0,0,0,.957,.304,.209)
-    for(let i=-1;i<=1;i++){
-     block(locker,0x646b5d,i*.314,0,0,.3,.277,.22)
-     for(const s of [-1,1]){
-      block(locker,steel,i*.314,.06,.117*s,.11,.019,.025)
-      for(let j=0;j<4;j++)block(locker,0x222720,i*.314,-.02-j*.021,.112*s,.159,.009,.006)
-     }
+    for(const side of [-1,1]){
+     block(g,steel,.376,.034,side*.12,.23,.036,.032)
+     for(const x of [.27,.47])block(g,steel,x,.286,side*.12,.022,.551,.026)
+     block(g,trim,.37,.565,side*.12,.23,.029,.035)
     }
+    for(const y of [.07,.28,.55])block(g,enamel,.37,y,0,.204,.017,.255)
+    block(g,steel,-.316,.134,0,.142,.062,.19).rotation.z=.765
     continue
    }
    const door=o.kind==='Door',vent=o.kind==='Vent'
-   const low=door||vent?0:.235,high=door?.8:vent?.495:.776,w=door?.64:.62
+   const low=door||vent?0:.235,high=door?.8:vent?.495:.776,w=door?.64:vent?.62:.828
    for(const side of [-1,1]){
     block(g,wall,side*(1+w)/4,.475,0,(1-w)/2,.95,.07)
     block(g,trim,side*w/2,(high+low)/2,0,.026,high-low,.096)
@@ -72,8 +76,11 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
    block(g,steel,0,high,0,w,.027,.102)
    const slide=part.slide=group(live,0,0,0)
    if(door){
+    part.leaves=[]
     for(const side of [-1,1]){
-     const panel=group(slide,.154*side,.397,0)
+     const hinge=group(slide,.307*side)
+     part.leaves.push({hinge,side})
+     const panel=group(hinge,-.153*side,.397,0)
      block(panel,0x36534f,0,0,0,.304,.785,.04)
      for(const face of [-1,1]){
       block(panel,steel,0,-.305,.023*face,.29,.143,.007)
@@ -86,14 +93,25 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
    }
    if(vent){
     block(slide,trim,0,.245,0,.605,.465,.025)
+    for(const side of [-1,1]){
+     block(slide,steel,side*.284,.244,.018,.018,.455,.012)
+     for(let i=0;i<5;i++)block(g,brass,side*.31,.043+i*.102,.052,.011,.011,.009)
+    }
     for(let j=0;j<11;j++)block(slide,steel,0,.064+.036*j,.013,.54,.014,.024).rotation.x=-.38
     block(g,sign('SERVICE  •  F'+(1+Math.floor(fixtures[o.other].z))),0,.62,.041,.445,.089,.009)
    }else{
     block(g,steel,0,low,0,w,.036,.135)
     const glass=new T.MeshStandardMaterial({color:0x899c91,transparent:true,opacity:.51,roughness:.45})
-    block(slide,glass,0,.506,0,.596,.501,.012)
-    for(const j of [-1,0,1])block(slide,trim,.29*j,.506,0,.012,.5,.031)
-    block(slide,trim,0,.506,0,.594,.018,.03)
+    for(const side of [-1,1]){
+     const panel=group(side<0?slide:g,.198*side,.506,side*.019)
+     block(panel,glass,0,0,0,.38,.501,.009)
+     for(const j of [-1,0,1]){
+      block(panel,trim,.193*j,0,0,.013,.502,.022)
+      block(panel,trim,0,.244*j,0,.395,.014,.025)
+     }
+    }
+    block(slide,brass,-.04,.448,.006,.015,.084,.025)
+    block(g,sign('F'+(1+Math.floor(fixtures[o.other].z))+'  •  FIRE ESCAPE'),0,.863,.04,.45,.074,.01)
    }
    const knot=part.knot=group(live,.239,vent?.39:.298,.074)
    block(g,brass,.239,knot.position.y,.052,.055,.05,.061)
@@ -103,22 +121,38 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
   }
  }
  // An enclosed duct outside the perimeter joins two actual crouch openings.
- const vent=fixtures.find(o=>o.kind==='Vent')
- let shaft,line
- if(vent){
-  const other=fixtures[vent.other],bottom=Math.floor(Math.min(other.z,vent.z)),h=Math.abs(other.z-vent.z)+.56
-  shaft=group(scene,vent.x,bottom,vent.y);shaft.rotation.y=-vent.dx*Math.PI/2
-  block(shaft,trim,0,h/2,-.676,.81,h,.036)
-  for(const s of [-1,1])block(shaft,steel,s*.392,h/2,-.33,.024,h,.674)
-  for(const y of [0,h])block(shaft,trim,0,y,-.33,.78,.025,.67)
-  for(let y=.13;y<h;y+=.36)block(shaft,0x89938b,0,y,-.642,.78,.027,.028)
-  line=group(shaft)
-  rope(line,[[.239,.4,0],[.21,.38,-.23],[.21,h-.19,-.23],[.239,h-.17,0]],.017)
+ const spans=[]
+ for(const o of fixtures){
+  if(o.lower||o.other==null)continue
+  const other=fixtures[o.other],bottom=Math.floor(other.z),height=o.z-other.z
+  const shaft=group(scene,o.x,bottom,o.y),line=group(shaft)
+  shaft.rotation.y=-o.dx*Math.PI/2
+  spans.push({shaft,line,o,other})
+  if(o.kind==='Window'){
+   // Exterior brick piers, cornices and a neighbouring dark ward.
+   for(const side of [-1,1])block(shaft,trim,.49*side,height/2+.48,-.062,.056,height+1,.1)
+   for(let y=0;y<=height;y++)block(shaft,steel,0,y+.195,-.076,.94,.052,.147)
+   block(shaft,0x16272f,0,height/2,-4,7,height+7,.07)
+   for(let y=-1;y<=height+1;y++)for(let i=-2;i<=2;i++){
+    block(shaft,trim,i,y,-3.95,.57,.64,.048)
+    for(const k of [-1,1])block(shaft,(i+y)%5?0x0b161a:lit(0x635538),i+.128*k,y,-3.91,.235,.6,.024)
+   }
+   rope(line,[[.239,height+.3,0],[.155,height+.28,-.17],[.12,.37,-.21],[.21,.29,0]],.015)
+   continue
+  }
+  const h=height+.56
+  block(shaft,trim,0,h/2,-1.125,.81,h,.036)
+  for(const s of [-1,1])block(shaft,steel,s*.392,h/2,-.555,.024,h,1.11)
+  for(const y of [0,h])block(shaft,trim,0,y,-.55,.78,.025,1.1)
+  for(const y of [.53,height])block(shaft,steel,0,y,-.238,.78,.021,.476)
+  block(shaft,trim,0,h/2,-.46,.78,height-.53,.027)
+  for(let y=.13;y<h;y+=.36)block(shaft,0x89938b,0,y,-1.092,.78,.027,.028)
+  rope(line,[[.239,.4,0],[.21,.38,-.68],[.21,h-.19,-.68],[.239,h-.17,0]],.017)
  }
  function update(p,z,time){
-  if(shaft){
-   shaft.visible=p.travel?.kind==='Vent'||[vent,fixtures[vent.other]].some(o=>Math.floor(o.z)===z)
-   line.visible=!!pass.controls(vent).tied
+  for(const {shaft,line,o,other} of spans){
+   shaft.visible=[o,other].some(v=>p.travel?.id===v.id||Math.floor(v.z)===z)
+   line.visible=!!pass.controls(o).tied
   }
   green.visible=false
   for(const a of parts){
@@ -135,12 +169,11 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
     a.map.needsUpdate=true;a.label=label
    }
    if(!a.slide)continue
-   const progress=l.at===undefined?0:T.MathUtils.smoothstep(time-l.at,0,.36)
-   const open=l.at===undefined?0:l.open?progress:1-progress
-   if(o.kind==='Door')a.slide.scale.x=1-.99*open
+   const open=opening(l,time)
+   if(a.leaves)for(const {hinge,side} of a.leaves)hinge.rotation.y=side*o.swing*open*Math.PI/2
    else{
-    a.slide.position.y=(o.kind==='Vent'?.49:.76)*open
-    a.slide.scale.y=1-.99*open
+    if(o.kind==='Vent')a.slide.rotation.x=open*1.53
+    else a.slide.position.x=.396*open
     const tying=state.players.find(q=>q.travel?.kind==='Tie rope'&&q.travel.id===o.id)
     a.knot.visible=!!l.tied||!!tying
     a.knot.scale.setScalar(tying?tying.travel.t:1)

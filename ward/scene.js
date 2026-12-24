@@ -152,23 +152,66 @@ function corridor(){
 }
 // The monitor GLB has a curved glass face in local +Z. Assign just its
 // front triangles to a second material, retaining the bezel and casing.
-function screenSurface(root){
- let screen
- root.traverse(m=>{
-  if(!m.isMesh)return
-  const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()
-  const {position:p,uv}=geo.attributes,back=[],glass=[]
-  for(let i=0;i<p.count;i+=3){
-   const front=Math.min(p.getZ(i),p.getZ(i+1),p.getZ(i+2))>.049
-   if(front)for(let j=i;j<i+3;j++)uv.setXY(j,p.getX(j)/.293+.5,p.getY(j)/.217+.5)
-   ;(front?glass:back).push(i,i+1,i+2)
+// Curved CRT glass and recessed bezel, with the broadcast on the glass itself.
+function television(bay,design,blank){
+ const tv=group(bay,0,.60),shell=[0x48473f,0x242e32,0xaba78c,0x553728][design]
+ block(tv,black,0,0,-.026,.277,.189,.064)
+ block(tv,shell,0,0,.012,.321,.238,.063)
+ const geo=new T.PlaneGeometry(.254,.189,24,16),v=geo.attributes.position
+ for(let i=0;i<v.count;i++){
+  const x=v.getX(i)/.127,y=v.getY(i)/.0945
+  v.setXYZ(i,v.getX(i)*(1-.036*y*y),v.getY(i)*(1-.036*x*x),.045+.014*(1-x*x)*(1-y*y))
+ }
+ geo.computeVertexNormals()
+ const glass=new T.Mesh(geo,blank)
+ glass.position.x=-.018;tv.add(glass)
+ for(let i=0;i<10;i++)block(tv,black,.135,.091-i*.009,.046,.032,.004,.003)
+ for(let i=0;i<=design;i++)block(tv,0xb2aa95,.135,-.085+i*.019,.049,.021,.011,.009)
+ block(tv,lit(0xa23922),.138,-.003,.048,.007,.006,.005)
+ if(design===1||design===3)block(tv,shell,0,-.126,.019,.31,.015,.081)
+ if(design>=2)block(tv,black,0,.13,0,.1,.017,.021)
+ return glass
+}
+function securityDoor(g){
+ const metal=0x69746e
+ for(const s of [-1,1]){
+  block(g,0x24302e,s*.346,.417,0,.038,.835,.075)
+  const leaf=group(g,s*.162,.403,-.008)
+  block(leaf,0x435f57,0,0,0,.317,.797,.045)
+  block(leaf,metal,0,-.317,-.026,.305,.147,.008)
+  block(leaf,metal,0,.188,-.027,.17,.278,.012)
+  block(leaf,0x15242a,0,.188,-.036,.146,.247,.008)
+  for(let i=-3;i<=3;i++)block(leaf,0x415554,i*.019,.188,-.042,.002,.244,.002)
+  for(const x of [-.1,.1])block(leaf,black,x,-.05,-.042,.037,.059,.047)
+  block(leaf,0xb7b9a8,0,-.05,-.068,.28,.025,.018)
+  for(const y of [-.26,0,.26])block(leaf,metal,s*.157,y,-.026,.017,.065,.018)
+ }
+ block(g,metal,0,.819,0,.73,.037,.08)
+ const plate=group(g,0,.88,-.014);plate.rotation.y=pi
+ block(plate,sign('EXIT  /  01','#f4edcf','#753026'),0,0,0,.344,.093,.06)
+ block(g,0xb49356,0,.441,-.045,.07,.069,.027)
+ block(g,black,0,.441,-.061,.012,.03,.006)
+}
+function trunkModel(trunk){
+ const steel=0x848277,oak=0x583725
+ for(const s of [-1,1]){
+  block(trunk,oak,s*.187,.093,0,.021,.185,.269)
+  for(let j=0;j<4;j++)block(trunk,j%2?oak:0x674330,0,.026+j*.044,.126*s,.36,.042,.017)
+  for(const x of [-.155,.155]){
+   block(trunk,steel,x,.093,s*.137,.026,.185,.008)
+   for(const y of [.024,.157])block(trunk,0xd0b07b,x,y,s*.143,.009,.009,.006)
   }
-  if(!glass.length)return
-  geo.setIndex(back.concat(glass));geo.clearGroups()
-  geo.addGroup(0,back.length,0);geo.addGroup(back.length,glass.length,1)
-  m.geometry=geo;m.material=[m.material,m.material];screen=m
- })
- return screen
+ }
+ block(trunk,black,0,.009,0,.37,.018,.26)
+ const top=group(trunk,0,.185,-.135)
+ for(let j=0;j<7;j++){
+  const y=.017+.026*Math.sin(j*pi/6)
+  block(top,oak,0,y,.021+j*.038,.394,2*y,.038)
+  for(const x of [-.155,.155])block(top,steel,x,2*y,.021+j*.038,.027,.009,.04)
+ }
+ block(top,0xb38e4c,0,-.013,.28,.048,.094,.012)
+ block(top,black,0,-.038,.288,.01,.021,.006)
+ return top
 }
 function staticFrame(path){
  const map=paint(256,160,(c,w,h)=>{
@@ -213,9 +256,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  const chest=game.state.items.find(o=>o.chest)
  const trunk=group(scene,chest.x,floor(chest),chest.y)
  trunk.rotation.y=-chest.side*pi/2
- instance(trunk,'chest',.39)
- const lid=group(trunk,0,.185,-.135)
- instance(lid,'lid',.404).position.z=.135
+ const lid=trunkModel(trunk)
  const boxLabel=sign('⚡ POWER','#201705','#efbf49')
  const freeBay=(x,y,z)=>{
   const t=x+y*n+z*n*n
@@ -254,6 +295,8 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   const dynamic=group(scene)
 
   decor.floor(level,dynamic,z)
+  let remaining=5
+  const wallChoices=randomizer(code+'#art'+z)
   for(const id of maze.walls){
    const [x,y,v,f]=id.split(',').map(Number)
    if(z!==f||['Vent','Window'].includes(game.cuts.get(id)?.kind))continue
@@ -269,16 +312,32 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
        maze.rooms.some(o=>o.z===z&&o.wall===x&&o.signY===y&&v))continue
     block(side,0x403b30,0,-.135,.044*s,1,.032,.024)
     block(side,rust,0,.435,.06*s,1,.023,.025)
-    const style=rand()
-    if(style<.25){
-     const board=group(side,0,.109,.05*s)
-     if(s<0)board.rotation.y=pi
+    // Five slots per floor and 27 designs allow at most three of any design.
+    if(!remaining||wallChoices()>.42)continue
+    const design=((z*5+5-remaining--)*11)%27
+    const board=group(side,0,.109,.05*s)
+    if(s<0)board.rotation.y=pi
+    if(design<4){
      block(board,0x383e3b,0,0,0,.322,.408,.025)
-     block(board,style<.105?radiograph:boards[Math.floor(rand()*3)],0,0,.014,.295,.373,.006)
+     block(board,design===3?radiograph:boards[design],0,0,.014,.295,.373,.006)
      block(board,0x837867,0,.19,.019,.11,.028,.012)
-    }else if(style<.4){
-     block(side,0x34413e,0,.19,.042*s,.43,.19,.013)
-     for(let j=0;j<7;j++)block(side,black,0,.13+j*.02,.052*s,.38,.009,.01)
+    }else if(design<9){
+     const count=design-3
+     block(board,0x52605d,0,0,0,.096*count,.279,.026)
+     for(let j=0;j<count;j++){
+      const x=(j-(count-1)/2)*.095
+      block(board,[0x973d24,0x728487,0xc3b695][j%3],x,0,.034,.081,.24,.042)
+      block(board,black,x,.063,.058,.046,.009,.004)
+      block(board,0xe2d6bd,x,-.04,.058,.041,.06,.004)
+     }
+    }else if(design<14){
+     const rows=design-6
+     block(board,0x303c39,0,0,0,.356,rows*.035,.029)
+     for(let j=0;j<rows;j++)block(board,0x7a8579,0,(j-(rows-1)/2)*.035,.019,.325,.024,.027).rotation.x=.36
+    }else{
+     const text=['OXYGEN','NO SMOKING','LINEN','X-RAY','STAFF ONLY','WASH HANDS','QUIET','HAZARD','BIOWASTE','ISOLATION','NURSE CALL','MEDICAL GAS','STERILE'][design-14]
+     block(board,sign(text,'#e9dfbd',['#772c24','#214740','#334550'][design%3]),0,0,0,.42,.116,.016)
+     if(design%2)for(let j=0;j<3;j++)block(board,j===1?rust:black,(j-1)*.069,-.107,0,.042,.048,.043)
     }
    }
   }
@@ -297,9 +356,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
      }
     }
     else{
-     const monitor=instance(bay,'monitor',.33,false)
-     monitor.position.y=.6
-     const picture=screenSurface(monitor)
+     const picture=television(bay,f.design,blank)
      if(picture)screens.push({...f,picture,pathway:rand()<.55,since:null,armed:true,until:0,rand:randomizer(code+z+room.name)})
     }
    }
@@ -311,13 +368,31 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   }
   for(const shelf of game.shelves.filter(o=>floor(o)===z)){
    const rack=group(dynamic,shelf.x,z,shelf.y)
+   const panels=shelf.design
+   for(let i=0;i<panels;i++){
+    const x=(i-(panels-1)/2)*.064
+    block(rack,i%2?0x965438:0xd0c6ac,x,shelf.rack?.35:.28,.053,.052,.095,.065)
+    block(rack,black,x,shelf.rack?.402:.332,.053,.034,.012,.04)
+   }
    rack.rotation.y=-shelf.side*pi/2
    instance(rack,shelf.rack?'rack':'shelf',shelf.rack?.55:.74,false)
   }
   for(const o of maze.obstacles[z]){
    if(o.kind!=='Chair')continue
    const chair=group(dynamic,o.x,z,o.y)
-   instance(chair,'wheelchair',.263)
+   if(o.design<2){
+    instance(chair,'wheelchair',.263)
+    if(o.design)block(chair,0x744338,0,.203,-.087,.146,.12,.033)
+   }else{
+    const tall=o.design>=4,h=tall?.275:.174
+    for(const x of [-.074,.074])for(const y of [-.107,.107]){
+     block(chair,0x373933,x,.023,y,.024,.044,.042)
+     block(chair,0x83857b,x,h/2+.018,y,.013,h,.013)
+    }
+    for(const y of [.061,h])block(chair,0x647772,0,y,0,.175,.019,.244)
+    if(o.design%2)block(chair,0x885439,0,h-.046,0,.142,.072,.202)
+    if(tall)block(chair,0x878c7e,0,h+.051,-.112,.17,.015,.014)
+   }
    decor.chairs.push([chair,o]);chair.rotation.y=o.cart?pi:0
   }
   const panel=game.state.panels.find(p=>floor(p)===z)
@@ -371,6 +446,10 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const frame=group(dynamic,b.x,z,b.y)
    frame.rotation.y=-b.side*pi/2
    instance(frame,'gurney',.65)
+   if(b.design){
+    block(frame,0x6e8581,-.18,.294,0,.215,.028,.26)
+    for(const d of [-1,1])block(frame,0x6e8581,-.18,.25,.128*d,.215,.102,.011)
+   }
   }
   batch(level);level.userData.furniture=dynamic;level.add(dynamic);scene.add(level);layers[z]=level
  }
@@ -484,7 +563,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    else if(tv.since===null)tv.since=time
    const hum=tv.pathway&&tv.since!==null?Math.min(1,Math.max(0,time-tv.since-4)):0
    noise=Math.max(noise,hum)
-   tv.picture.material[1]=time<tv.until?face:!tv.pathway?blank:hum>0?snow[Math.floor(time*23)%snow.length]:hall
+   tv.picture.material=time<tv.until?face:!tv.pathway?blank:hum>0?snow[Math.floor(time*23)%snow.length]:hall
   }
   buzz(state.end?0:noise)
   let step=game.tile(p)
@@ -539,13 +618,14 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
      for(const leg of rig.legs)if(leg)leg.rotation.x=1.47
      for(const knee of rig.knees)if(knee)knee.rotation.x=-1.47
     }else if(o.kind==='Main exit'){
-     instance(g,o.kind,.86).rotation.y=pi
+     securityDoor(g)
     }else{
      const model=g.userData.model=group(g),i=gear.indexOf(o.kind)
      const art=instance(model,o.kind,sizes[i]??(o.kind==='Chest key'?.085:o.kind==='Rope'?.21:.132),false)
      g.userData.art=art
      if(o.lean)art.rotation.set(-.47,0,pi/2)
-     else if(!o.mount&&[0,1,3,4].includes(i))art.rotation.x=-pi/2
+     else if(!o.mount&&i===0)art.rotation.z=pi/2
+     else if(!o.mount&&[1,3,4].includes(i))art.rotation.x=-pi/2
      else if(o.mount)art.rotation.y=pi
      model.position.y=-new T.Box3().setFromObject(model).min.y
      const ink=new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false})
@@ -559,15 +639,20 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const g=models.get(o.id)
    g.visible=true;g.position.set(o.x,z+(o.kind==='Witch'?0:o.chest?.185:o.height||0),o.y)
    if(o.lean||o.mount)g.rotation.y=-o.side*pi/2
-   if(o.moved&&!o.lean&&o.side!=null&&g.userData.art&&!g.userData.fallen){
+   if(o.moved&&!o.lean&&o.side!=null&&[1,3,4].includes(gear.indexOf(o.kind))&&g.userData.art&&!g.userData.fallen){
     g.userData.fallen=true
     g.userData.art.rotation.set(-pi/2,0,0)
-    g.userData.model.position.y=0
-    g.userData.model.position.y=g.position.y-new T.Box3().setFromObject(g.userData.model).min.y
    }
    if(o.spin!=null){
     g.rotation.y=o.spin
-    g.rotation.z=o.flight?Math.sin(o.spin*2)*Math.min(.6,o.height*4):0
+    const model=g.userData.model
+    if(model&&(o.roll||0)!==g.userData.roll){
+     g.userData.roll=o.roll||0
+     model.rotation[o.kind==='Revolver'?'x':'z']=g.userData.roll
+     model.position.y=0
+     model.updateWorldMatrix(true,true)
+     model.position.y=g.position.y-new T.Box3().setFromObject(model).min.y
+    }
    }
 
    if(o.kind==='Witch'){
