@@ -4,14 +4,14 @@ All files are included. See [credits and licenses](CREDITS.md) for the adapted c
 
 | GLB | Animation clips | Rig or orientation |
 |---|---|---|
-| `zombie_patient.glb` | `Idle`, `Wake`, `Walk`, `Bite` (or `Attack`) | Humanoid below. Bite contact at about 49% of clip. |
+| `zombie_patient.glb` | `Idle`, `Wake`, `Walk`, `Bite` (or `Attack`) | Humanoid below. Bite contact follows the combat clock. |
 | `witch.glb` | `Idle` | Humanoid below. The game bends the legs to sit and turns the head. |
 | `survivor.glb` | `Idle`, `Walk` | Same humanoid. Gear attaches to `HandR`. |
 | `revolver.glb`, `medical_pipe.glb` | None | Barrel or long axis along +X. Origin at center. |
 | `radar.glb`, `book.glb`, `crystal.glb`, `eye.glb` | None | Upright, facing −Z. |
 | `wheelchair.glb`, `gurney.glb` | None | Chair faces −Z. Bed runs along X. |
 
-**Bone names** are case sensitive. Use Y up, −Z forward, neutral standing bind pose, no root motion, and one skin. The starter rig uses metres. Size is normalized at load time. The optional bone overrides assume local X flexion and Y yaw.
+**Bone names** are case sensitive. Use Y up, −Z forward, neutral standing bind pose, no root motion, and one skin. The starter rig uses metres. Size is normalized at load time. The live WebGL renderer uses the full set of joints below, with local X flexion and Y yaw. The embedded clips remain available for asset previews. In play, `ward/poses.js` drives the skeleton directly from distance, facing and simulation timestamps. Keep the bind-pose proportions when replacing meshes so knees and hands still reach the ground.
 
 - `Hips` → `Spine` → `Head`
 - `Spine` → `ArmL` → `ForearmL` → `HandL` and `ArmR` → `ForearmR` → `HandR`

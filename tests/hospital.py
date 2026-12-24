@@ -33,14 +33,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.06"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.07"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.06"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.07"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -102,6 +102,30 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
               if(!rig.head||!rig.mixer.getRoot().animations.some(c=>c.name===clip))throw Error(clip)
             }
           }
+          const {animatePatient,animateSurvivor,animateWitch}=await import('./ward/poses.js')
+          const patient=actor(root,'zombie_patient',.62)
+          const e={x:0,y:0,a:0,awake:1,crawl:true}
+          animatePatient(patient,e,4)
+          const height=patient.pose.hips.position.y,arm=patient.arms[0].rotation.x
+          e.y=-.06
+          animatePatient(patient,e,4.12)
+          if(!(height<.5&&Math.abs(arm-patient.arms[0].rotation.x)>.05))throw Error('Crawl stride')
+          e.bite=5
+          const wind=animatePatient(patient,e,4.85)
+          e.bite=0;e.snap=5
+          const hit=animatePatient(patient,e,5)
+          if(!(wind<0&&hit>.1&&animatePatient(patient,e,5.6)===0))throw Error('Bite timing')
+          patient.pose.reset()
+          if(patient.pose.hips.position.y!==.92||patient.pose.spine.rotation.x!==0)throw Error('Ragdoll handoff')
+          const partner=actor(root,'survivor',.62)
+          animateSurvivor(partner,e,6,1,0)
+          const raised=partner.arms[1].rotation.x
+          animateSurvivor(partner,e,6.1,1,1)
+          if(!(partner.arms[1].rotation.x<raised&&partner.pose.spine.rotation.y>.3))throw Error('Melee swing')
+          const witch=actor(root,'witch',.62)
+          animateWitch(witch,1,0,false)
+          animateWitch(witch,1.1,1,true)
+          if(!(witch.head.rotation.y>witch.pose.spine.rotation.y&&witch.pose.spine.rotation.y>0))throw Error('Witch turn')
           for(const key of ['revolver','medical_pipe','hand','crowbar','iv_stand','radar','book','crystal','eye','wheelchair','gurney']){
             if(instance(root,key,1).children[0] instanceof T.Box3Helper)throw Error(key)
           }

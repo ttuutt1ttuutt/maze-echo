@@ -1,4 +1,5 @@
-import {loaded,surfaces,instance,actor,animatePatient} from './assets.js'
+import {loaded,surfaces,instance,actor} from './assets.js'
+import {animatePatient,animateWitch,animateSurvivor} from './poses.js'
 export {loaded}
 import {collapse} from './ragdoll.js'
 import * as T from '../vendor/three.js'
@@ -71,13 +72,10 @@ function survivor(scene){
   if(!last)customize(q)
   rig.body.position.set(q.x,floor(q),q.y)
   rig.body.rotation.y=-q.a
-  const moving=last&&dist(last,q)>.0001
-  last={x:q.x,y:q.y}
-  rig.play(moving?'Walk':'Idle',time,q.running?1.5:1)
+  last=true
   const slot=modelIndex(q)
   items.forEach((m,i)=>m.visible=i===slot)
-  if(rig.arms[1]&&slot>=0)rig.arms[1].rotation.x=1.29+q.pitch*.6+swingPhase(q.swing-time)
-  else if(rig.arms[1]&&!moving)rig.arms[1].rotation.x=0
+  animateSurvivor(rig,q,time,slot,[1,3,4].includes(slot)?swingPhase(q.swing-time):0)
  }
 }
 function batch(root){
@@ -454,10 +452,9 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    if(o.kind==='Witch'){
     g.rotation.y=pi-o.side*pi/2
     const target=state.players[o.look],rig=g.userData.rig
-    rig.play('Idle',time)
     const delta=target&&o.until>time?Math.atan2(o.x-target.x,o.y-target.y)-g.rotation.y:0
     const turn=Math.max(-1.25,Math.min(1.25,Math.atan2(Math.sin(delta),Math.cos(delta))))
-    if(rig.head)rig.head.rotation.y+=(turn-rig.head.rotation.y)*.16
+    animateWitch(rig,time,turn,!!target&&o.until>time)
    }
    if(g.userData.ink)g.userData.ink.opacity=.73*(1-T.MathUtils.smoothstep(dist(p,o),.45,R.reach/R.metres+.15))
   }
@@ -476,21 +473,15 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const f=patients[i]
    if(!e.hp){
     f.body.visible=true;f.bar.visible=false
-    if(!f.joints)f.mixer.stopAllAction()
+    if(!f.joints)f.pose?.reset()
     collapse(f,e,time,maze)
     return
    }
-   animatePatient(f,e,time,state.key)
+   const lunge=animatePatient(f,e,time)
    const rise=e.awake?T.MathUtils.smoothstep(time-e.awake,.17,R.wakeTime):0
-   if(rise<1){
-    for(const leg of f.legs)if(leg)leg.rotation.x=1.46*(1-rise)
-    for(const knee of f.knees)if(knee)knee.rotation.x=-1.46*(1-rise)
-   }
    const crawl=e.crawl?rise:0
-   const lunge=.12*Math.max(0,1-(time-(e.snap??-1))/R.recovery)
    f.body.visible=true
-   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.018*(1-rise)+crawl*.095,e.y-Math.cos(e.a)*lunge)
-   f.body.rotation.set(-1.17*crawl-(e.stun>time?.28:0),-e.a,0,'YXZ')
+   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.018*(1-rise),e.y-Math.cos(e.a)*lunge)
    f.bar.visible=e.hp<e.maxHp
    f.bar.position.set(e.x,z+(crawl>.6?.41:e.boss?.82:.7),e.y)
    f.bar.quaternion.copy(camera.quaternion)

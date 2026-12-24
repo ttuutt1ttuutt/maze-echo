@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.js'
 import {GLTFLoader,clone} from '../vendor/gltf.js'
-import {rules,relics} from './config.js'
+import {bindPose} from './poses.js'
+import {relics} from './config.js'
 
 const files={
  Revolver:'revolver','Medical pipe':'medical_pipe',Crowbar:'crowbar','IV stand':'iv_stand',
@@ -93,18 +94,7 @@ export function actor(parent,name,size){
   previous=time
  }
  const pair=key=>['L','R'].map(s=>bone(key+s))
- return {body,model,mixer,bone,play,head:bone('Head'),arms:pair('Arm'),legs:pair('Leg'),knees:pair('Knee')}
-}
-export function animatePatient(rig,e,time,lockdown){
- const moving=e.mode==='patrol'||e.mode==='chase'
- const attack=['windup','bite','recover'].includes(e.mode)&&!!(e.bite||time-e.snap<rules.recovery)
- const dormant=!e.awake||time-e.awake<.17
- if(dormant)rig.play('Idle',time)
- else if(e.mode==='waking')rig.play('Wake',time,1,rules.wakeTime-.17)
- else if(attack)rig.play('Bite',time,1,rules.windup+rules.recovery)
- else if(moving)rig.play('Walk',time,(e.mode==='patrol'?.65:1)*(lockdown?1.35:1))
- else rig.play('Idle',time)
- const spine=rig.bone('Spine')
- if(spine&&dormant)spine.rotation.x=-1.25+(e.awake?.09*Math.sin(time*71):0)
- if(e.crawl&&e.awake&&time-e.awake>=rules.wakeTime&&rig.head)rig.head.rotation.x=.95
+ const rig={body,model,mixer,bone,play,head:bone('Head'),arms:pair('Arm'),legs:pair('Leg'),knees:pair('Knee')}
+ bindPose(rig)
+ return rig
 }
