@@ -1,3 +1,4 @@
+import {interior} from './interior.js'
 import {loaded,surfaces,instance,actor} from './assets.js'
 import {animatePatient,animateWitch,animateSurvivor} from './poses.js'
 export {loaded}
@@ -34,8 +35,13 @@ const rust=0x724835,black=0x171716
 const gear=['Revolver','Medical pipe','Bandage','Crowbar','IV stand']
 const sizes=[.122,.39,.118,.39,.47]
 function modelIndex(p){return gear.indexOf(p.bag[p.slot]?.kind)}
-function survivor(scene){
- const rig=actor(scene,'survivor',.62)
+function survivor(scene,avatar){
+ const small=avatar==='dwarf'
+ const rig=actor(scene,avatar,small?.52:.62)
+ if(small&&rig.head){
+  rig.head.scale.setScalar(1.26)
+  rig.bone('Spine').scale.x=1.14
+ }
  function customize(q){
   // The bundled survivor's uniform is vertex-painted teal.
   const tint=new T.Color(q.color||'#4cd5bc')
@@ -61,7 +67,7 @@ function survivor(scene){
   const m=instance(grip,k,sizes[i]/(grip===rig.body?1:rig.model.scale.x),false)
   if(grip!==rig.body){
    m.rotation.set(0,pi/2,i===0?-pi/2:0,'YXZ')
-   m.position.set(0,i===0?-.225:-.093,i===0?-.048:i===2?-.018:-.232)
+   m.position.set(-.027,i===0?-.177:-.084,i===0?-.017:i===2?-.018:-.195)
   }
   return m
  })
@@ -70,11 +76,11 @@ function survivor(scene){
   rig.body.visible=show
   if(!show)return
   if(!last)customize(q)
-  rig.body.position.set(q.x,floor(q),q.y)
+  rig.body.position.set(q.x,q.z-.5+(q.travel?.kind==='Window'?.24*Math.sin(q.travel.t*Math.PI):0),q.y)
   rig.body.rotation.y=-q.a
   last=true
   const slot=modelIndex(q)
-  items.forEach((m,i)=>m.visible=i===slot)
+  items.forEach((m,i)=>m.visible=i===slot&&!q.travel&&!q.climb)
   animateSurvivor(rig,q,time,slot,[1,3,4].includes(slot)?swingPhase(q.swing-time):0)
  }
 }
@@ -218,15 +224,39 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  const torchBody=group(camera)
  instance(torchBody,'flashlight',.174,false)
  instance(torchBody,'hand',.195,false).position.set(-.004,-.006,.014)
+ const decor=interior(scene,game,{group,block,sign,lit,paint,matte,wall,instance})
+ const boards=['OBSERVATIONS','INFECTION CONTROL','EVACUATION'].map((title,i)=>matte(0xffffff,paint(384,448,(c,w,h)=>{
+  c.fillStyle=['#d5cca8','#e1d6b9','#bcbca5'][i];c.fillRect(0,0,w,h)
+  c.fillStyle=i===1?'#7a211a':'#304e49';c.fillRect(8,8,w-16,65)
+  c.fillStyle='#efe9d1';c.font='bold 29px monospace';c.fillText(title,24,51)
+  c.fillStyle='#45453b';c.font='bold 18px monospace'
+  c.fillText('ST. VINCENT   /   WARD 13',19,108)
+  for(let j=0;j<12;j++){
+   c.fillStyle='#8c8771';c.fillRect(19,139+j*24,343,2)
+   c.fillStyle=j===5?'#922d19':'#383b37'
+   for(let x=22;x<327;x+=12+Math.random()*27)c.fillRect(x,132+24*j,Math.random()*23,3)
+  }
+ })))
+ const radiograph=matte(0xffffff,paint(310,385,(c,w,h)=>{
+  c.fillStyle='#0f2227';c.fillRect(0,0,w,h)
+  c.strokeStyle='#9cbbbf87';c.lineWidth=8;c.shadowBlur=13;c.shadowColor='#a6f4fb'
+  for(const s of [-1,1])for(let i=0;i<11;i++){
+   c.beginPath();c.moveTo(155+s*13,42+i*23)
+   c.bezierCurveTo(155+s*119,i*23-2,155+s*168,87+i*23,155+s*19,113+i*21);c.stroke()
+  }
+  for(let i=0;i<24;i++){c.fillStyle='#8fa4b288';c.fillRect(143,6+i*15,24,12)}
+  c.fillStyle='#e6eeec';c.font='18px monospace';c.fillText('R   13-07   PA',16,365)
+ }))
  const shaftSign=sign('SHAFT'),layers=[]
  function buildFloor(z){
   const rand=randomizer(code+'#floor'+z)
   const level=new T.Group()
   const dynamic=group(scene)
 
+  decor.floor(level,dynamic,z)
   for(const id of maze.walls){
    const [x,y,v,f]=id.split(',').map(Number)
-   if(z!==f)continue
+   if(z!==f||['Vent','Window'].includes(game.cuts.get(id)?.kind))continue
    const side=group(level,x+(1-v)*.5,z+.5,y+v*.5)
    side.rotation.y=v?pi/2:0
    block(side,wall,0,0,0,1,.97,.07)
@@ -234,10 +264,19 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
     const sx=v?x+(s<0?-1:0):x,sy=v?y:y+(s<0?-1:0)
     if(sx<0||sy<0||sx>=n||sy>=n||!freeBay(sx,sy,z))continue
     const mounted=game.shelves.some(o=>floor(o)===z&&Math.floor(o.x)===sx&&Math.floor(o.y)===sy&&maze.edge(sx,sy,o.side,z)===id)
-    if(mounted)continue
+    const cell={x:sx+.5,y:sy+.5,z:z+.5}
+    if(mounted||game.cuts.has(id)||maze.obstacles[z].some(o=>o.kind!=='Chair'&&game.tile(o)===game.tile(cell))||
+       maze.rooms.some(o=>o.z===z&&o.wall===x&&o.signY===y&&v))continue
     block(side,0x403b30,0,-.135,.044*s,1,.032,.024)
     block(side,rust,0,.435,.06*s,1,.023,.025)
-    if(rand()<.14){
+    const style=rand()
+    if(style<.25){
+     const board=group(side,0,.109,.05*s)
+     if(s<0)board.rotation.y=pi
+     block(board,0x383e3b,0,0,0,.322,.408,.025)
+     block(board,style<.105?radiograph:boards[Math.floor(rand()*3)],0,0,.014,.295,.373,.006)
+     block(board,0x837867,0,.19,.019,.11,.028,.012)
+    }else if(style<.4){
      block(side,0x34413e,0,.19,.042*s,.43,.19,.013)
      for(let j=0;j<7;j++)block(side,black,0,.13+j*.02,.052*s,.38,.009,.01)
     }
@@ -248,7 +287,15 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    if(f){
     const bay=group(dynamic,f.x,z,f.y)
     bay.rotation.y=room.right?-pi/2:pi/2
-    if(f.desk)instance(bay,'desk',.91)
+    if(f.desk){
+     instance(bay,'desk',.91)
+     for(let i=0;i<4;i++){
+      const file=group(level,f.x,z+.532+i*.013,f.y+.22)
+      file.rotation.y=rand()*.16
+      block(file,i%2?0xceb284:0xd6cfbc,0,0,0,.13,.012,.184)
+      block(file,0x5c5545,.04,.008,0,.009,.002,.068)
+     }
+    }
     else{
      const monitor=instance(bay,'monitor',.33,false)
      monitor.position.y=.6
@@ -256,6 +303,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
      if(picture)screens.push({...f,picture,pathway:rand()<.55,since:null,armed:true,until:0,rand:randomizer(code+z+room.name)})
     }
    }
+   if(game.cuts.has(maze.edge(room.wall,room.signY,3,z)))continue
    const plate=group(level,room.wall+(room.right?-.045:.045),z+.64,room.signY+.5)
    plate.rotation.y=room.right?-pi/2:pi/2
    block(plate,sign(room.name),0,0,0,.58,.133,.012)
@@ -270,7 +318,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    if(o.kind!=='Chair')continue
    const chair=group(dynamic,o.x,z,o.y)
    instance(chair,'wheelchair',.263)
-   chair.rotation.y=o.cart?pi:0
+   decor.chairs.push([chair,o]);chair.rotation.y=o.cart?pi:0
   }
   const panel=game.state.panels.find(p=>floor(p)===z)
   if(panel){
@@ -287,6 +335,15 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
    const t=x+y*n+z*n*n,g=group(level,x+.5,z,y+.5)
    const up=maze.shafts.has(t),down=maze.shafts.has(t-n*n)
+   if(!up&&!down&&!game.state.items.some(o=>game.tile(o)===t)&&!maze.obstacles[z].some(o=>game.tile(o)===t)&&!game.fixtures.some(o=>o.t===t||o.u===t)&&rand()<.16){
+    const papers=group(g,.22,.002,.14)
+    for(let i=0;i<3;i++){
+     const sheet=group(papers,rand()*.12,.001*i,rand()*.12)
+     sheet.rotation.y=rand()*2
+     block(sheet,0xbeb397,0,0,0,.075,.0006,.105)
+     for(let j=0;j<5;j++)block(sheet,0x646155,0,.00038,-.035+j*.008,.054,.00013,.003)
+    }
+   }
    for(const [open,h,mat,base] of [[down,-.012,tiles,t-n*n],[up,.962,ceiling,t]]){
     if(!open)block(g,mat,0,h,0,1,.024,1)
     else{
@@ -323,7 +380,8 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   for(const side of [-1,1])block(guide,alarmLamp,side*.039,.007,0,.023,.006,.119).rotation.y=side*.73
   return guide
  })
- const models=new Map(),patients=[],friend=survivor(scene)
+ const models=new Map(),patients=[]
+ let friend
  const hands=group(camera,.144,-.161,-.37)
  const held=gear.map((k,i)=>{
   const pivot=group(hands)
@@ -337,6 +395,12 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   pivot.traverse(o=>o.castShadow=false)
   return pivot
  })
+ const knotHands=group(camera)
+ instance(knotHands,'Rope',.13,false).rotation.x=.73
+ for(const side of [-1,1]){
+  const hand=instance(knotHands,'hand',.192,false)
+  hand.scale.x*=side;hand.rotation.y=side*.72
+ }
  const view=new T.Frustum(),projection=new T.Matrix4(),opening=new T.Box3()
  let lastPos,pace=0
  let shown,lastDraw=performance.now(),quality=1,frames=0,sample=lastDraw
@@ -357,8 +421,11 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   const clock=feedback?.time??time
   const age=clock-(shot-R.shotDelay)
   const recoil=shot&&age>=0?Math.exp(-age*11)*Math.sin(age*35):0
-  camera.position.set(p.x,p.z-.17*(p.crouch||0)+breathe+bob,p.y)
-  camera.rotation.set(pitch+bob*.25+recoil*.074,-a+recoil*.013,sway+recoil*.023,'YXZ')
+  const action=p.travel,arc=action?Math.sin(pi*action.t):0
+  const vault=action?.kind==='Window'?.245*arc:0
+  const tying=action?.kind==='Tie rope'?arc:0
+  camera.position.set(p.x,p.z-.17*(p.crouch||0)+vault-.045*tying+breathe+bob,p.y)
+  camera.rotation.set(pitch-.26*tying+bob*.25+recoil*.074,-a+recoil*.013,sway+recoil*.023,'YXZ')
   const on=time<15,draw=Math.min(1,Math.max(0,(time-15.36)/.96))
   const beam=Math.min(1,Math.max(0,(time-16.32)*9))
   torchBody.visible=draw>0
@@ -379,6 +446,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   alarmLamp.color.set(state.key?0xff321e:0x38251e).multiplyScalar(state.key?pulse:power)
   lamp.emissive.copy(lamp.color);alarmLamp.emissive.copy(alarmLamp.color)
   if(!layers[z])buildFloor(z)
+  decor.update(p,z,time)
   // Test the whole shaft opening against the camera, including the lip.
   // Distance alone can hide the landing in a long, unobstructed corridor.
   view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -473,10 +541,11 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
     }else if(o.kind==='Main exit'){
      instance(g,o.kind,.86).rotation.y=pi
     }else{
-     const model=group(g),i=gear.indexOf(o.kind)
-     const art=instance(model,o.kind,sizes[i]??(o.kind==='Chest key'?.085:.132),false)
+     const model=g.userData.model=group(g),i=gear.indexOf(o.kind)
+     const art=instance(model,o.kind,sizes[i]??(o.kind==='Chest key'?.085:o.kind==='Rope'?.21:.132),false)
+     g.userData.art=art
      if(o.lean)art.rotation.set(-.47,0,pi/2)
-     else if(!o.mount&&o.kind!==relics[3]&&o.kind!==relics[4])art.rotation.x=-pi/2
+     else if(!o.mount&&[0,1,3,4].includes(i))art.rotation.x=-pi/2
      else if(o.mount)art.rotation.y=pi
      model.position.y=-new T.Box3().setFromObject(model).min.y
      const ink=new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false})
@@ -490,6 +559,16 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const g=models.get(o.id)
    g.visible=true;g.position.set(o.x,z+(o.kind==='Witch'?0:o.chest?.185:o.height||0),o.y)
    if(o.lean||o.mount)g.rotation.y=-o.side*pi/2
+   if(o.moved&&!o.lean&&o.side!=null&&g.userData.art&&!g.userData.fallen){
+    g.userData.fallen=true
+    g.userData.art.rotation.set(-pi/2,0,0)
+    g.userData.model.position.y=0
+    g.userData.model.position.y=g.position.y-new T.Box3().setFromObject(g.userData.model).min.y
+   }
+   if(o.spin!=null){
+    g.rotation.y=o.spin
+    g.rotation.z=o.flight?Math.sin(o.spin*2)*Math.min(.6,o.height*4):0
+   }
 
    if(o.kind==='Witch'){
     g.rotation.y=pi-o.side*pi/2
@@ -515,16 +594,37 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    const f=patients[i]
    if(!e.hp){
     f.body.visible=true;f.bar.visible=false
-    if(!f.joints)f.pose?.reset()
+    if(f.joints?.died!==e.died){f.joints=null;f.pose?.reset()}
     collapse(f,e,time,maze)
     return
    }
+   if(f.joints){f.joints=null;f.pose?.reset();f.body.rotation.set(0,0,0)}
    const lunge=animatePatient(f,e,time)
    const rise=e.awake?T.MathUtils.smoothstep(time-e.awake,.17,R.wakeTime):0
    const crawl=e.crawl?rise:0
    f.body.visible=true
-   const reach=lunge-.21*(1-rise)
-   f.body.position.set(e.x+Math.sin(e.a)*reach,z-.045*(1-rise),e.y-Math.cos(e.a)*reach)
+   const reach=lunge-(e.rising?0:.21)*(1-rise)
+   f.body.position.set(e.x+Math.sin(e.a)*reach,e.z-.5-(e.rising?.23:.045)*(1-rise),e.y-Math.cos(e.a)*reach)
+   if(!e.crawl&&f.pose){
+    const low=game.fixtures.some(o=>o.kind==='Fallen cabinet'&&floor(o)===z&&game.pass.near(o,e.x,e.y,.34))
+    f.pose.duck=T.MathUtils.lerp(f.pose.duck||0,+low,.35)
+    f.pose.hips.position.y-=.4*f.pose.duck
+    f.pose.spine.rotation.x-=.67*f.pose.duck
+    for(let j=0;j<2;j++){
+     f.legs[j].rotation.x+=.76*f.pose.duck
+     f.knees[j].rotation.x-=1.52*f.pose.duck
+    }
+   }
+   if(e.climb){
+    const wave=Math.sin(e.climb.t*4*pi)
+    f.body.rotation.y=-e.a
+    for(let j=0;j<2;j++){
+     const lift=j?wave:-wave
+     f.arms[j].rotation.x=2.21+lift*.51
+     f.legs[j].rotation.x=.64-lift*.53
+     f.knees[j].rotation.x=-.88+lift*.6
+    }
+   }
    f.bar.visible=e.hp<e.maxHp
    f.bar.position.set(e.x,z+(crawl>.6?.41:e.boss?.82:.7),e.y)
    f.bar.quaternion.copy(camera.quaternion)
@@ -549,12 +649,24 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    next.a=shown.a+Math.atan2(Math.sin(delta),Math.cos(delta))*blend
   }
   shown=game.maze.clearAt(next.x,next.y,floor(next))?next:q
-  friend(shown,time,duo&&q.hp>0&&dist(shown,p)>.22&&game.visible(p,shown))
+  if(duo&&!friend)friend=survivor(scene,q.avatar||'survivor')
+  friend?.(shown,time,duo&&q.hp>0&&dist(shown,p)>.22&&game.visible(p,shown))
   const model=modelIndex(p)
   held.forEach((o,i)=>o.visible=i===model)
   const strike=[1,3,4].includes(model)?swingPhase(swing-clock):0
   hands.position.set(.144-.24*strike,-.158+.7*bob+breathe-.069*strike,-.37-.068*Math.abs(strike)+recoil*.05)
   hands.rotation.set(.39*recoil-.85*strike,.89*strike,.57*strike)
+  if(tying){
+   held.forEach(o=>o.visible=false)
+   torchBody.visible=false
+  }
+  knotHands.visible=!!tying
+  if(tying){
+   knotHands.position.set(.01,-.32+.215*arc,-.335)
+   knotHands.rotation.z=Math.sin(action.t*16)*.34
+   knotHands.children[1].position.x=-.09+.055*Math.sin(action.t*19)
+   knotHands.children[2].position.x=.09-.04*Math.sin(action.t*19)
+  }
   r.render(scene,camera)
  }
  return draw

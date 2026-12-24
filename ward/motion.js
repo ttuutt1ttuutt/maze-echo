@@ -6,8 +6,10 @@ export function motion(game){
  const fixtures=game.state.items.slice()
  const ids=new Map(fixtures.map((o,i)=>[o,i]))
  function snapshot(){
-  const items=game.state.items.map(o=>o.chest||o.kind==='Witch'?o:ids.get(o)??o)
-  return {...game.state,items}
+  const items=game.state.items.map(o=>o.moved||o.chest||o.kind==='Witch'?o:ids.get(o)??o)
+  const pushed=[]
+  game.chairs.forEach((o,i)=>{if(o.moved)pushed.push([i,o.x,o.y])})
+  return {...game.state,items,pushed}
  }
  const pending=[]
  const player=()=>game.state.players[1]
@@ -26,6 +28,7 @@ export function motion(game){
   if(items.some(o=>!o))return
   ack=confirmed
   while(pending.length&&pending[0].seq<=ack)queuedTime-=pending.shift().dt
+  for(const [i,x,y] of state.pushed||[])Object.assign(game.chairs[i],{x,y})
   Object.assign(game.state,state,{items})
   for(const step of pending)game.move(player(),step,step.dt,true)
  }

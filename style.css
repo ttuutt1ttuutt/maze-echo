@@ -117,3 +117,4 @@ meter{width:11vw;accent-color:#a3e0ba}
 .expanded #floors{display:flex;padding:0 6px 7px;gap:3px}
 #floors button{flex:1;padding:6px 0;font: bold 14px monospace;background:#32473f;color:#fff6dc}
 #floors button:disabled{opacity:.5}
+#appearance #portrait{flex:0 0 66px;height:66px;border-radius:6px;background:#19242a url(ward/assets/portraits.jpg) 0 center/400% auto no-repeat;border:1px solid #547068}

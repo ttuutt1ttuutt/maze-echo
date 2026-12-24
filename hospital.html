@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ward 13 · Maze Echo</title><link rel="icon" href="ward/logo.svg"><link rel="stylesheet" href="style.css?v=13-12"></head>
+<title>Ward 13 · Maze Echo</title><link rel="icon" href="ward/logo.svg"><link rel="stylesheet" href="style.css?v=13-13"></head>
 <body class="lobby">
 <main id="lobby">
-<header><a class="logo" href="./"><img src="ward/logo.svg" alt="">MAZE <i>ECHO</i><span class="version">V1.08</span></a><a href="./" class="micro">← GAME SELECT</a></header>
+<header><a class="logo" href="./"><img src="ward/logo.svg" alt="">MAZE <i>ECHO</i><span class="version">V1.09</span></a><a href="./" class="micro">← GAME SELECT</a></header>
 <article>
 <small>CAM 13 &nbsp; / &nbsp; PSYCHIATRIC UNIT</small>
 <h1>Ward 13</h1>
@@ -14,6 +14,7 @@
 <label>SHIRT<select id="shirt"><option value="">Automatic</option><option value="#4cd5bc">Teal</option><option value="#ff91bc">Rose</option><option value="#edaa44">Amber</option><option value="#65a4ff">Blue</option><option value="#be99ef">Lilac</option><option value="#eeece0">Ivory</option></select></label></div>
 <div class="row"><label>OUTFIT<select id="outfit"><option>Scrubs</option><option>Patient gown</option><option>Lab coat</option></select></label>
 <label>ACCESSORY<select id="accessory"><option>None</option><option>Glasses</option><option>Face mask</option><option>Headlamp</option></select></label></div>
+<div class="row" id="appearance"><span id="portrait" aria-hidden="true"></span><label>CHARACTER<select id="avatar"><option value="survivor">Young man</option><option value="porter">Older man</option><option value="matron">Older woman</option><option value="dwarf">Dwarf · Red cap</option></select></label></div>
 <label>HOSPITAL SIZE<select id="size"><option value="5">5 floors · 5 × 5</option><option value="8">8 floors · 8 × 8</option><option value="12">12 floors · 12 × 12</option><option value="16">Expert · 16 floors · 16 × 16</option></select></label>
 <div class="row"><button id="solo" disabled>Loading…</button><button class="secondary" id="host" disabled>Create room</button></div>
 <form id="joinForm" class="row"><label><br>ROOM CODE<input id="code" maxlength="10" required autocomplete="off" placeholder="Enter 10 characters"></label><button class="secondary" id="join" disabled>Join</button></form>
@@ -23,7 +24,7 @@
 <p><a href="hospital.html">← Leave room</a></p></div>
 <div id="status" role="status"></div>
 <details><summary>Controls &amp; room details</summary>
-WASD to walk. L toggles mouse lock, drag to look or use the arrow keys. Face a ladder and hold W, or look 60° up or down. E picks up visible objects and operates chests and breaker panels. Left-click when locked or right-click anytime to use the selected item. Equip with 1–4 or the wheel. M opens the enlarged floor plan. Collect the hospital map to reveal every floor. C toggles crouch. Use the map button to switch 2D/3D. Press F to flag your location. Drag to rotate, click to flag, and click the floor number to follow your position. Use + and − to resize it. Green diamonds mark radar discoveries. Q drops equipment. Shift runs. Enter opens the solo log or co-op chat. H opens field notes. Esc releases the mouse.<br><br>
+E opens doors, vents and windows. Find a rope and press E again to tie it, then crouch and press E to cross. Crawl under fallen cabinets. Use a bandage to stop bleeding. WASD to walk. L toggles mouse lock, drag to look or use the arrow keys. Face a ladder and hold W, or look 60° up or down. E picks up visible objects and operates chests and breaker panels. Left-click when locked or right-click anytime to use the selected item. Equip with 1–4 or the wheel. M opens the enlarged floor plan. Collect the hospital map to reveal every floor. C toggles crouch. Use the map button to switch 2D/3D. Press F to flag your location. Drag to rotate, click to flag, and click the floor number to follow your position. Use + and − to resize it. Green diamonds mark radar discoveries. Q drops equipment. Shift runs. Enter opens the solo log or co-op chat. H opens field notes. Esc releases the mouse.<br><br>
 Two players share a key and objectives. The host runs the game and must keep the tab active. Share the code privately. Encrypted room traffic passes through the public EMQX and HiveMQ relays. Solo play needs no relay.
 <p>Revolver by <a href="https://sketchfab.com/3d-models/monster-hunters-666-cal-revolver-7c374cf2cf0a434eb6428bef6a6b495b">Mateusz Woliński</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted by FC Weapons and Ward 13. Character meshes from MakeHuman and materials from Poly Haven.</p>
 </details>
@@ -43,29 +44,32 @@ Two players share a key and objectives. The host runs the game and must keep the
 </div>
 <button id="chatButton">Chat (Enter)</button><div id="partner"></div><div id="notices" aria-live="polite"></div>
 <form id="chat" hidden><div id="log" role="log"></div><input id="say" maxlength="180" autocomplete="off" placeholder="Enter to send and close" aria-label="Chat message"><button>Send &amp; close</button></form>
-<div id="guide" hidden><b>FIELD NOTES</b><div id="list"></div><div id="hint"></div><p>Shift run · E collect / interact · Q drop<br>W to climb facing ladder · or look 60° up/down<br>L mouse lock · E interact · 1–4 equip<br>Right-click use · Left-click when locked<br>M map · C crouch · +/− size<br>F flag here · click to flag · drag to rotate · F# to follow<br>1–3 any equipment · 4 hands · Enter log/chat · B audio</p><a href="hospital.html">Leave ward ↗</a></div>
+<div id="guide" hidden><b>FIELD NOTES</b><div id="list"></div><div id="hint"></div><p>E door / open / tie rope · C + E cross<br>✚ Bandage stops bleeding · 50 HP<br>Shift run · E collect / interact · Q drop<br>W to climb facing ladder · or look 60° up/down<br>L mouse lock · E interact · 1–4 equip<br>Right-click use · Left-click when locked<br>M map · C crouch · +/− size<br>F flag here · click to flag · drag to rotate · F# to follow<br>1–3 any equipment · 4 hands · Enter log/chat · B audio</p><a href="hospital.html">Leave ward ↗</a></div>
 <div id="end" hidden><small>END OF TAPE</small><h2 id="outcome"></h2><p id="result"></p><a href="hospital.html">Return to lobby ↗</a></div>
 </div>
 <script src="maze.js"></script><script src="vendor/mqtt.min.js"></script>
 <!-- Keep the lobby and its module graph on the same release across Pages caches. -->
 <script type="importmap">{
   "imports": {
-    "./ward/plan.js": "./ward/plan.js?v=13-12",
-    "./ward/poses.js": "./ward/poses.js?v=13-12",
-    "./ward/assets.js": "./ward/assets.js?v=13-12",
-    "./ward/basic.js": "./ward/basic.js?v=13-12",
-    "./ward/chat.js": "./ward/chat.js?v=13-12",
-    "./ward/config.js": "./ward/config.js?v=13-12",
-    "./ward/game.js": "./ward/game.js?v=13-12",
-    "./ward/hud.js": "./ward/hud.js?v=13-12",
-    "./ward/layout.js": "./ward/layout.js?v=13-12",
-    "./ward/main.js": "./ward/main.js?v=13-12",
-    "./ward/motion.js": "./ward/motion.js?v=13-12",
-    "./ward/ragdoll.js": "./ward/ragdoll.js?v=13-12",
-    "./ward/room.js": "./ward/room.js?v=13-12",
-    "./ward/scene.js": "./ward/scene.js?v=13-12",
-    "./ward/sound.js": "./ward/sound.js?v=13-12"
+    "./ward/routes.js": "./ward/routes.js?v=13-13",
+    "./ward/dynamics.js": "./ward/dynamics.js?v=13-13",
+    "./ward/interior.js": "./ward/interior.js?v=13-13",
+    "./ward/plan.js": "./ward/plan.js?v=13-13",
+    "./ward/poses.js": "./ward/poses.js?v=13-13",
+    "./ward/assets.js": "./ward/assets.js?v=13-13",
+    "./ward/basic.js": "./ward/basic.js?v=13-13",
+    "./ward/chat.js": "./ward/chat.js?v=13-13",
+    "./ward/config.js": "./ward/config.js?v=13-13",
+    "./ward/game.js": "./ward/game.js?v=13-13",
+    "./ward/hud.js": "./ward/hud.js?v=13-13",
+    "./ward/layout.js": "./ward/layout.js?v=13-13",
+    "./ward/main.js": "./ward/main.js?v=13-13",
+    "./ward/motion.js": "./ward/motion.js?v=13-13",
+    "./ward/ragdoll.js": "./ward/ragdoll.js?v=13-13",
+    "./ward/room.js": "./ward/room.js?v=13-13",
+    "./ward/scene.js": "./ward/scene.js?v=13-13",
+    "./ward/sound.js": "./ward/sound.js?v=13-13"
   }
 }</script>
-<script type="module" src="ward/main.js?v=13-12" onerror="document.getElementById('status').textContent='Ward files could not load. Reload the page to retry.'"></script>
+<script type="module" src="ward/main.js?v=13-13" onerror="document.getElementById('status').textContent='Ward files could not load. Reload the page to retry.'"></script>
 </body></html>

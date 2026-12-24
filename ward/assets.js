@@ -5,13 +5,13 @@ import {relics} from './config.js'
 
 const files={
  Revolver:'revolver','Medical pipe':'medical_pipe',Crowbar:'crowbar','IV stand':'iv_stand',
- Bandage:'bandage',Ammunition:'ammunition',Radar:'radar','Chest key':'key',
+ Rope:'rope',Bandage:'bandage',Ammunition:'ammunition',Radar:'radar','Chest key':'key',
  'Hospital map':'map','Main exit':'exit',Witch:'witch',
  ...Object.fromEntries(relics.map((k,i)=>[k,['book','book','book','crystal','eye'][i]]))
 }
-const extras='mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
+const extras='matron porter dwarf mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
 const models=new Map(),surfaces={}
-const url=file=>new URL('./assets/'+file+'?v=13-10',import.meta.url).href
+const url=file=>new URL('./assets/'+file+'?v=13-13',import.meta.url).href
 const gltf=new GLTFLoader(),textures=new T.TextureLoader()
 async function surface(name){
  const [map,normalMap,roughnessMap]=await Promise.all(['color','normal','roughness'].map(async channel=>{

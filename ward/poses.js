@@ -70,7 +70,7 @@ function walk(rig,time,stride,patient,run){
   const sweep=sign*w*cos(t-.19)*forward
   rig.arms[i].rotation.set((patient?.58+.14*sign:-.1)+sweep*(patient?.25:.39+.16*run),0,sign*(.09+.04*sway))
   fore[i].rotation.x=.19+.08*patient+.5*run*w+.13*Math.max(0,sweep)
-  rig.pose.hands[i].rotation.x=patient?-.32+.1*sin(t+.7*i):-.08
+  rig.pose.hands[i].rotation.set(patient?-.32+.1*sin(t+.7*i):-.08,0,0)
  }
 }
 
@@ -89,8 +89,23 @@ export function animateSurvivor(rig,p,time,slot,strike){
  }
  const {spine,fore,hands,weight,phase}=rig.pose
  const pitch=p.pitch||0
- rig.head.rotation.x+=pitch*.62
+ rig.head.rotation.x+=Math.max(-.68,Math.min(.68,pitch*.62))
  spine.rotation.x+=pitch*.18
+ if(p.travel||p.climb){
+  const t=(p.travel||p.climb).t
+  const knot=p.travel?.kind==='Tie rope'
+  for(let i=0;i<2;i++){
+   const sign=i?1:-1,wave=sign*sin(t*PI*(knot?6:4))
+   rig.arms[i].rotation.set(knot?.67+.19*wave:1.91+.47*wave,sign*(knot?.55:.18),sign*.04)
+   fore[i].rotation.x=knot?.89+.27*wave:.21
+   hands[i].rotation.z=knot?.55*wave:0
+   if(!knot){
+    rig.legs[i].rotation.x=.74-.51*wave
+    rig.knees[i].rotation.x=-.88+.5*wave
+   }
+  }
+  return
+ }
  if(slot<0)return
  const gun=slot===0,age=time-p.shot+R.shotDelay
  const kick=gun&&p.shot&&age>=0?exp(-age*11)*sin(age*35):0

@@ -13,6 +13,14 @@ export function basic(canvas,game){
   c.fillStyle=red?'#351c19':'#192421';c.fillRect(0,0,w,h)
   c.fillStyle=red?'#46211b':'#373b34';c.fillRect(0,mid,w,h)
   const eye=.5-.17*(p.crouch||0)
+  if(p.travel?.kind==='Vent'&&(p.x<0||p.x>=n)){
+   for(let j=1;j<9;j++){
+    const size=h*((j+p.travel.t*6%1)/8)**2
+    c.strokeStyle='#7e8f81';c.strokeRect(w/2-size,h/2-size,size*2,size*2)
+   }
+   c.fillStyle='#ad8753';c.fillRect(w*.6,0,8,h)
+   return
+  }
   const depths=[]
   for(let i=0;i<w;i+=2){
    const k=(i-w/2)/f,dx=sin+k*cos,dy=-cos+k*sin
@@ -21,7 +29,9 @@ export function basic(canvas,game){
    for(let j=0;j<=2*n;j++){
     const tx=dx?(x+(sx>0)-p.x)/dx:Infinity,ty=dy?(y+(sy>0)-p.y)/dy:Infinity
     side=tx<ty;d=Math.min(tx,ty)
-    if(maze.walls.has(maze.edge(x,y,side?(sx>0?1:3):(sy>0?2:0),z)))break
+    const edge=maze.edge(x,y,side?(sx>0?1:3):(sy>0?2:0),z)
+    const gate=game.cuts.get(edge)
+    if(maze.walls.has(edge)||gate?.kind==='Door'&&!game.pass.controls(gate).open)break
     if(side)x+=sx;else y+=sy
    }
    depths[i/2]=d
@@ -40,7 +50,11 @@ export function basic(canvas,game){
     if(u<.29)for(let j=0;j<8;j++)c.fillRect(i,top+size*(j+.5)/8,2,size*.023)
    }
   }
-  const objects=[...state.items,...state.panels,...state.enemies,
+  const props=game.fixtures.filter(o=>Math.floor(o.z)===z).map(o=>{
+   const sign=(p.x-o.x)*o.dx+(p.y-o.y)*o.dy<0?-1:1
+   return {...o,x:o.x+sign*o.dx*.07,y:o.y+sign*o.dy*.07,name:game.pass.prompt(o)}
+  })
+  const objects=[...props,...state.items,...state.panels,...state.enemies,
    ...maze.obstacles[z].filter(o=>!['Panel','Chest'].includes(o.kind))]
   if(duo&&state.players[1-index].hp)objects.push(state.players[1-index])
   const project=o=>({o,d:(o.x-p.x)*sin-(o.y-p.y)*cos,side:(o.x-p.x)*cos+(o.y-p.y)*sin})

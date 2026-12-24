@@ -111,6 +111,11 @@ export function hospitalPlan(game,duo,mark){
    }
    for(const room of maze.rooms)if(room.z===level)
     label(room.name==='RECEPTION'?'LOBBY':room.name,room.x,room.top+.72,room.b-room.a+.68)
+   for(const o of game.fixtures)if(floor(o)===level){
+    const at=game.center(o.t)
+    const name={'First aid':'✚ AID',Vent:o.kind==='Vent'?'V→'+(1+floor(game.fixtures[o.other])):'',Window:'WIN',Door:'D','Fallen cabinet':'LOW'}[o.kind]
+    label(name,at.x,at.y+.25,.87)
+   }
    if(!level)label('EXIT',maze.px,n-.16,.88)
    for(const t of maze.shafts){
     const f=Math.floor(t/area)

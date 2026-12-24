@@ -37,14 +37,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.08"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.09"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.08"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.09"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -71,9 +71,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         assert t.inner_text("#floor").endswith(size)
         assert t.locator("#game > canvas").count()==(3 if "--basic" in sys.argv else 2)
         before=t.evaluate("document.getElementById('plan').toDataURL()")
-        t.keyboard.down("w")
+        t.keyboard.down("s")
         t.wait_for_function("before=>document.getElementById('plan').toDataURL()!==before",arg=before)
-        t.keyboard.up("w")
+        t.keyboard.up("s")
         assert t.locator("#lock,#mapSize").count()==0
         assert "Recover books" in t.inner_text("#task")
         width=t.locator("#paper").bounding_box()["width"]

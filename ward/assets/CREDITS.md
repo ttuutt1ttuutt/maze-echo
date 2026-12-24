@@ -8,7 +8,9 @@
 
 ## Character meshes
 
-The patient, Witch, survivor and first-person hands incorporate parts of the [MakeHuman body mesh](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) and [adult morph targets](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails) (caucasian-male-young, caucasian-male-old, caucasian-female-old), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Credits include Manuel Bastioni, Data Collection AB, Joel Palmius and Jonas Hauquier. Ward 13 adapts the heads, eyes, arms and hands to its own rig, wardrobe and vertex colors.
+The patient, Witch, survivor, porter, matron, dwarf and first-person hands incorporate parts of the [MakeHuman body mesh](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj) and [adult morph targets](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails) (caucasian-male-young, caucasian-male-old, caucasian-female-old), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Credits include Manuel Bastioni, Data Collection AB, Joel Palmius and Jonas Hauquier. Ward 13 adapts the heads, eyes, arms and hands to its own rig, wardrobe and vertex colors.
+
+The four character portraits are renders of the bundled survivor rigs. The rope, gauze, cartridge box, specimen eye and bound book are original Ward 13 meshes.
 
 ## Melee weapons
 

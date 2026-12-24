@@ -43,13 +43,13 @@ export function hospital(n,code){
    shafts.add(t);if(x)eastLadders.add(t)
   }
  }
- function clearAt(x,y,z){
-  const l=Math.floor(x-.185),r=Math.floor(x+.185),a=Math.floor(y-.185),b=Math.floor(y+.185)
+ function clearAt(x,y,z,radius=.185,ignore=null){
+  const l=Math.floor(x-radius),r=Math.floor(x+radius),a=Math.floor(y-radius),b=Math.floor(y+radius)
   if(l<0||a<0||r>=n||b>=n||z<0||z>=n)return false
   if(l!==r)for(let j=a;j<=b;j++)if(walls.has(edge(l,j,1,z)))return false
   if(a!==b)for(let i=l;i<=r;i++)if(walls.has(edge(i,a,2,z)))return false
   for(const o of obstacles[z]||[]){
-   if(Math.abs(x-o.x)<o.w/2+.185&&Math.abs(y-o.y)<o.d/2+.185)return false
+   if(o!==ignore&&Math.abs(x-o.x)<o.w/2+radius&&Math.abs(y-o.y)<o.d/2+radius)return false
   }
   return true
  }

@@ -2,7 +2,7 @@
 export const rules = Object.freeze({
   metres: 3, speed: 2, radius: .185, climbAngle: 60,
   itemSpacing: 3, // minimum walking distance, in cells
-  bandageChance: .64, bandageHeal: 35, pipeChance: .98,
+  bandageChance: .81, bandageHeal: 50, revive: 45, enragedRevive: 20, pipeChance: .98,
   pistolChance: .26, ammoChance: .86, pistolRounds: [4,6], boxRounds: [4,5],
   floorsPerMonster: 2, ordinaryHits: [2,3], enhancedHits: [5,6],
   wakeDistance: 6, beamRange: 15, wakeTime: 1.75, pursuit: .4,

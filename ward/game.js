@@ -1,3 +1,5 @@
+import {routes,passage} from './routes.js'
+import {dynamics} from './dynamics.js'
 import {hospital} from './layout.js'
 import {rules as R,relics} from './config.js'
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -6,7 +8,7 @@ export const facing=(p,o)=>Math.sin(p.a)*(o.x-p.x)-Math.cos(p.a)*(o.y-p.y)
 export function createWard(code,n){
  const area=n*n, maze=hospital(n,code), {walls,shafts,eastLadders,edge}=maze
  const rand=randomizer(code+'#ward'),roll=([a,b])=>a+Math.floor(rand()*(b-a+1))
- const tile=p=>Math.floor(p.x)+n*Math.floor(p.y)+area*floor(p)
+ const tile=p=>Math.max(0,Math.min(n-1,Math.floor(p.x)))+n*Math.floor(p.y)+area*floor(p)
  const center=t=>({x:t%n+.5,y:Math.floor(t/n)%n+.5,z:Math.floor(t/area)+.5})
  const start={x:maze.px,y:maze.py,z:.5}
  const neighbors=Array.from({length:n*area},(_,t)=>{
@@ -34,6 +36,8 @@ export function createWard(code,n){
   for(let i=0;t!==end&&i<=2*n;i++){
    const horizontal=u<v,k=t+(horizontal?sx:sy*n)
    if(!neighbors[t]?.includes(k))return false
+   const gate=cuts.get(edge(t%n,Math.floor(t/n)%n,horizontal?(sx>0?1:3):(sy>0?2:0),floor(a)))
+   if(gate?.kind==='Door'&&!pass.controls(gate).open)return false
    if(horizontal)u+=1/Math.abs(dx);else v+=1/Math.abs(dy)
    t=k
   }
@@ -82,7 +86,7 @@ export function createWard(code,n){
   const d=distances(t)
   for(const i of all)gap[i]=Math.min(gap[i],d[i])
   const pos=center(t),side=anchors.get(t)
-  if(side!==undefined&&kind!=='Witch'){
+  if(side!==undefined&&kind!=='Witch'&&kind!=='Rope'){
    pos.x+=dirs[side][0]*.21;pos.y+=dirs[side][1]*.21
   }
   items.push({...pos,kind,id:kind+'-'+t})
@@ -103,6 +107,7 @@ export function createWard(code,n){
   place(relics[i],on(z),t=>gap[t]*rand(),true)
  }
  place('Revolver',on(1),t=>-fromExit[t],true)
+ place('Rope',available,t=>-fromExit[t],true)
  for(let z=1;z<n;z++){
   if(z>1&&rand()<R.pistolChance)place('Revolver',on(z))
   if(z<=2||rand()<R.ammoChance)place('Ammunition',on(z),t=>gap[t]*rand())
@@ -129,7 +134,7 @@ export function createWard(code,n){
    o.height=.43;continue
   }
   if(o.kind===relics[3]){o.chest=true;o.height=.16;offset(.325);continue}
-  if(!anchors.has(t))continue
+  if(!anchors.has(t)||o.kind==='Rope')continue
   if(tools.includes(o.kind)){offset(.27);o.lean=true;continue}
   if(o.kind==='Chest key'||o.kind==='Hospital map'||o.kind==='Radar')continue
   const rack=o.kind==='Revolver'||o.kind==='Ammunition'||rand()<.35
@@ -138,7 +143,7 @@ export function createWard(code,n){
   o.height=rack?.526:.451
   o.mount=rack?'rack':'shelf'
  }
- const reserved=new Set(shelves.map(tile))
+ const reserved=new Set([...shelves.map(tile),...panelTiles])
  const roomWall=t=>anchors.has(t)&&!reserved.has(t)&&gap[t]>0
  function spawn(t,boss){
   const side=anchors.get(t),pos=center(t)
@@ -164,7 +169,8 @@ export function createWard(code,n){
  }
  // Place furniture away from occupied cells. The footprint plus the player
  // radius never reaches a cell centre line, keeping every graph edge walkable.
- const occupied=new Set([...landings,...items.map(tile),...beds.map(tile),...panelTiles])
+ const occupied=new Set([tile(start),...landings,...items.map(tile),...beds.map(tile),...panelTiles])
+ const {fixtures,cuts}=routes(maze,n,code,occupied,items,center,gap,distances)
  for(let z=0;z<n;z++){
   const list=maze.obstacles[z]=[]
   // Keep large fixtures parallel to their wall. Use the same footprints
@@ -218,7 +224,10 @@ export function createWard(code,n){
  }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
  const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,bag:[null,null,null],reserve:0,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
- const state={players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,flags:[],radar:false,end:''}
+ const state={latches:{},ropes:0,refill:0,players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,flags:[],radar:false,end:''}
+ const chairs=maze.obstacles.flat().filter(o=>o.kind==='Chair')
+ const pass=passage({maze,center,fixtures,chairs},state)
+ const physics=dynamics({maze,pass,chairs,n,tile},state)
  const tell=(p,text,error=false)=>{
   p.notice=text;p.until=state.time+3;p.error=error;p.event=(p.event||0)+1
   p.history=[...(p.history||[]),{i:p.event,text,error}].slice(-6)
@@ -231,13 +240,18 @@ export function createWard(code,n){
  }
  function focus(p){
   const near=o=>aimed(p,o,R.reach,.79)
-  return [...state.items,...state.panels].filter(o=>!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+  const item=[...state.items,...state.panels].filter(o=>!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+  const feature=fixtures.find(o=>floor(p)===floor(o)&&dist(p,o)<.82&&
+   (tile(p)===o.t||tile(p)===o.u)&&(facing(p,o)>.58*dist(p,o)||dist(p,o)<.17))
+  return feature&&(!item||dist(p,feature)<dist(p,item))?feature:item
 
  }
  function interact(p){
   let o=focus(p)
   if(!o)return
+  if(o.edge)return pass.operate(p,o,tell,storeItem)
   const k=o.kind
+  if(k==='Rope')state.ropes+=o.count||1
   if(k==='Breaker'){
    const wasOpen=o.mode>0
    o.mode=o.mode===2?1:o.mode+1
@@ -305,40 +319,19 @@ export function createWard(code,n){
   if(!item)return tell(p,'Nothing equipped to drop',true)
   const {kind,rounds}=item
   if(--item.count===0)p.bag[p.slot]=null
-  const speed=1.85*Math.cos(p.pitch)
-  state.items.push({kind,rounds,id:'drop-'+(++dropId),x:p.x,y:p.y,z:p.z,height:.39,
-   flight:{x:speed*Math.sin(p.a),y:-speed*Math.cos(p.a),v:.45+Math.sin(p.pitch)}})
+  const speed=.82*Math.cos(p.pitch)
+  state.items.push({kind,rounds,id:'drop-'+(++dropId),x:p.x,y:p.y,z:p.z,height:.39-.17*(p.crouch||0),
+   vx:speed*Math.sin(p.a),vy:-speed*Math.cos(p.a),spin:-p.a||0,
+   flight:{v:.15+.75*Math.sin(p.pitch),turn:2.6}})
   tell(p,'Dropped '+kind)
- }
- function advanceDrops(dt){
-  for(const o of state.items){
-   const v=o.flight
-   if(!v)continue
-   for(const k of ['x','y']){
-    const next={...o,[k]:o[k]+v[k]*dt}
-    if(maze.clearAt(next.x,next.y,floor(o)))o[k]=next[k]
-    else v[k]*=-.36
-   }
-   o.height+=dt*(v.v-=4.8*dt)
-   if(o.height<=0){
-    o.height=0
-    if(landings.has(tile(o))){
-     const base=shafts.has(tile(o))?tile(o):tile(o)-area
-     const middle=Math.floor(o.x)+.5
-     o.x=eastLadders.has(base)?Math.min(middle,o.x):Math.max(middle,o.x)
-    }
-    if(Math.abs(v.v)<.55)delete o.flight
-    else{v.v*=-.26;v.x*=.4;v.y*=.4}
-   }
-  }
  }
  function use(p){
   const now=state.time
   const item=p.bag[p.slot]
   if(item?.kind==='Bandage'){
-   if(p.hp>=100)return tell(p,'Already at full health')
+   if(p.hp>=100&&!p.bleed)return tell(p,'Already at full health')
    if(--item.count===0)p.bag[p.slot]=null
-   p.hp=Math.min(100,p.hp+R.bandageHeal);p.heal=now;return
+   p.hp=Math.min(100,p.hp+R.bandageHeal);p.heal=now;p.bleed=0;return
   }
   const fire=item?.kind==='Revolver'
   if(fire){
@@ -370,19 +363,21 @@ export function createWard(code,n){
   const e=state.enemies.filter(hit).sort((a,b)=>dist(p,a)-dist(p,b))[0]
   if(fire){
    const x=p.x-Math.sin(p.a)*.037,y=p.y+Math.cos(p.a)*.037
-   if(maze.clearAt(x,y,floor(p))){p.x=x;p.y=y}
+   if(maze.clearAt(x,y,floor(p))&&!pass.blocked(x,y,floor(p),p.crouch)){p.x=x;p.y=y}
   }
   if(!e)return
   if(!e.awake)e.awake=now
   e.flash=now+.16
   if(!fire){e.stun=now+R.stun;e.bite=0;e.mode='stunned'}
   e.hp-=R.shotDamage
-  if(e.hp<=0){e.hp=0;e.died=now;e.mode='dead';e.bite=0;e.impact=p.a}
-  if(e.hp<=0&&e.boss)state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})
+  if(e.hp<=0){e.climb=null;e.z=floor(e)+.5;e.hp=0;e.died=now;e.mode='dead';e.bite=0;e.impact=p.a}
+  if(e.hp<=0&&e.boss&&!e.eyeDropped){e.eyeDropped=true;state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})}
  }
  function move(p,input,dt,predict=false){
   if(!p.hp)return
-  p.crouch=(p.crouch||0)+((input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
+  if(p.travel){pass.travel(p,dt,predict);return}
+  const underneath=fixtures.some(o=>o.kind==='Fallen cabinet'&&floor(o)===floor(p)&&pass.near(o,p.x,p.y,.235))
+  p.crouch=(p.crouch||0)+((underneath||input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
   p.running=input.run===true&&p.crouch<.1;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!predict&&Number.isSafeInteger(input.mark)&&input.mark>(p.mark||0)){
    p.mark=input.mark
@@ -411,8 +406,10 @@ export function createWard(code,n){
   }
   const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed*(p.running?1.4:1-.48*p.crouch)/Math.max(1,Math.hypot(input.f,input.r))
   const x=p.x+(s*input.f+c*input.r)*step,y=p.y+(-c*input.f+s*input.r)*step
-  if(maze.clearAt(x,p.y,floor(p)))p.x=x
-  if(maze.clearAt(p.x,y,floor(p)))p.y=y
+  physics.push(p,x-p.x,y-p.y,predict)
+  const free=(x,y)=>maze.clearAt(x,y,floor(p))&&!pass.blocked(x,y,floor(p),p.crouch)
+  if(free(x,p.y))p.x=x
+  if(free(p.x,y))p.y=y
   if(predict)return
   if(p.trail.at(-1)!==tile(p)){
    p.trail.push(tile(p))
@@ -432,7 +429,10 @@ export function createWard(code,n){
   dt=Math.min(.05,dt);state.time+=dt
   const now=state.time
   inputs.forEach((input,i)=>{if(input)move(state.players[i],input,dt)})
-  advanceDrops(dt)
+  physics.advance(dt)
+  for(const p of state.players)if(p.hp&&p.bleed&&now>=p.bleed){
+   p.hp=Math.max(0,p.hp-roll([1,3]));p.bleed+=8;p.hit=now+.22
+  }
   const alive=state.players.slice(0,inputs.length).filter(p=>p.hp)
   if(!alive.length){state.end='Signal lost';return}
   if(inputs.length===2&&alive.length===1){
@@ -452,36 +452,48 @@ export function createWard(code,n){
     })
    }
   }
-  for(const p of alive)if(p.hp<100&&now-p.hit>=R.regenDelay-.45)
+  for(const p of alive)if(!p.bleed&&p.heal!==now&&p.hp<100&&now-p.hit>=R.regenDelay-.45)
    p.hp=Math.min(100,p.hp+dt*R.regenRate)
-  const targets=alive.filter(p=>!p.climb).map(p=>{
+  const targets=alive.filter(p=>!p.climb&&!p.travel).map(p=>{
    const root=tile(p)
    const old=paths.get(p)
    if(old?.root===root)return old
-   const path={p,root,d:distances(root,false)}
+   const path={p,root,d:distances(root,true)}
    paths.set(p,path)
    return path
   })
   for(const e of state.enemies){
+   if(!e.hp&&e.died&&now-e.died>=(state.key?R.enragedRevive:R.revive)){
+    Object.assign(e,{hp:e.maxHp,awake:now,mode:'waking',rising:true,attack:0,bite:0,waypoint:null})
+    delete e.died;delete e.vx;delete e.vy
+   }
    if(e.hp<=0||e.stun>now)continue
+   if(e.climb){
+    const c=e.climb
+    c.t=Math.min(1,c.t+dt*(state.key?1.5:1)/1.6)
+    e.z=c.from+c.dir*c.t*c.t*(3-2*c.t)
+    if(c.t===1){e.climb=null;e.waypoint=null}
+    continue
+   }
    const t=tile(e),sense=state.alarm?1.55:1
    const nearby=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])
    const target=nearby[0]
    if(!e.awake){
-    if(nearby.some(v=>(dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965)))e.awake=now
+    if(state.key||nearby.some(v=>floor(v.p)===floor(e)&&((dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965))))e.awake=now
     else continue
    }
    if(now-e.awake<R.wakeTime){e.mode='waking';continue}
+   e.rising=false
    if(e.bite){
     if(now<e.bite)continue
     const victim=state.players[e.victim]
-    if(victim.hp&&!victim.climb&&dist(e,victim)*R.metres<=R.swipeDistance&&visible(e,victim)&&facing(e,victim)>=0){
-     victim.hp=Math.max(0,victim.hp-roll(R.swipeDamage));victim.hit=now+.45
+    if(victim.hp&&!victim.climb&&!victim.travel&&dist(e,victim)*R.metres<=R.swipeDistance&&visible(e,victim)&&facing(e,victim)>=0){
+     victim.hp=Math.max(0,victim.hp-roll(state.key?[35,42]:R.swipeDamage));victim.bleed||=now+8;victim.hit=now+.45
     }
     e.bite=0;e.snap=now;e.attack=now+R.swipeCooldown
    }
    if(now<(e.snap??-1)+R.recovery){e.mode=now-e.snap<.16?'bite':'recover';continue}
-   const chase=target&&target.d[t]<=4*sense
+   const chase=target&&(state.key||target.d[t]<=8*sense||floor(target.p)!==floor(e))
    let p,d
    if(chase){
     p=target.p;d=target.d
@@ -504,20 +516,34 @@ export function createWard(code,n){
    // Take a direct path if the entire body clears the walls. Use the
    // floor graph only to find a waypoint around an obstructed corner.
    let goal=p
-   const samples=Math.ceil(dist(e,p)/.09)
+   if(floor(e)!==floor(p)){
+    const next=[...neighbors[t],...(shafts.has(t)?[t+area]:[]),...(shafts.has(t-area)?[t-area]:[])].find(k=>d[k]===d[t]-1)
+    if(Math.abs(next-t)===area){
+     const base=Math.min(t,next),side=eastLadders.has(base)?1:-1
+     goal=center(t);goal.x+=side*.24
+     if(dist(e,goal)<.065){
+      e.mode='climbing';e.a=side*Math.PI/2;e.climb={from:e.z,dir:Math.sign(next-t),t:0}
+      continue
+     }
+    }else goal=center(next??t)
+   }
+   const samples=floor(e)===floor(p)?Math.ceil(dist(e,p)/.09):0
    for(let j=1;j<=samples;j++){
-    if(maze.clearAt(e.x+(p.x-e.x)*j/samples,e.y+(p.y-e.y)*j/samples,floor(e)))continue
+    const sx=e.x+(p.x-e.x)*j/samples,sy=e.y+(p.y-e.y)*j/samples
+    if(maze.clearAt(sx,sy,floor(e))&&!pass.blocked(sx,sy,floor(e),1))continue
     const next=neighbors[t].find(k=>d[k]===d[t]-1)
     goal=center(next??t)
     if(Math.abs(e.x-goal.x)>.29&&Math.abs(e.y-goal.y)>.29)goal=center(t)
     break
    }
-   const len=dist(e,goal)||1,speed=Math.min(1,dt*R.speed*R.pursuit*(chase?1:.65)*(state.key?1.35:1)/len)
+   const len=dist(e,goal)||1,speed=Math.min(1,dt*R.speed*R.pursuit*(chase?1:.65)*(state.key?1.5:1)/len)
    e.a=Math.atan2(goal.x-e.x,e.y-goal.y)
    const x=e.x+(goal.x-e.x)*speed,y=e.y+(goal.y-e.y)*speed
-   if(maze.clearAt(x,e.y,floor(e)))e.x=x
-   if(maze.clearAt(e.x,y,floor(e)))e.y=y
+   const gate=fixtures.find(o=>o.kind==='Door'&&floor(o)===floor(e)&&pass.near(o,x,y,.24))
+   if(gate&&!pass.controls(gate).open){state.latches[gate.id]={open:true,at:now};continue}
+   if(maze.clearAt(x,e.y,floor(e))&&!pass.blocked(x,e.y,floor(e),1))e.x=x
+   if(maze.clearAt(e.x,y,floor(e))&&!pass.blocked(e.x,y,floor(e),1))e.y=y
   }
  }
- return {n,maze,state,beds,shelves,exitStep,tick,move,focus,tile,neighbors,visible,center}
+ return {n,maze,state,fixtures,cuts,pass,chairs,beds,shelves,exitStep,tick,move,focus,tile,neighbors,visible,center}
 }

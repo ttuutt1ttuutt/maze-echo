@@ -6,7 +6,7 @@ All files are included. See [credits and licenses](CREDITS.md) for the adapted c
 |---|---|---|
 | `zombie_patient.glb` | `Idle`, `Wake`, `Walk`, `Bite` (or `Attack`) | Humanoid below. Bite contact follows the combat clock. |
 | `witch.glb` | `Idle` | Humanoid below. The game bends the legs to sit and turns the head. |
-| `survivor.glb` | `Idle`, `Walk` | Same humanoid. Gear attaches to `HandR`. |
+| `survivor.glb`, `porter.glb`, `matron.glb`, `dwarf.glb` | `Idle`, `Walk` | Same humanoid. Gear attaches to `HandR`. |
 | `revolver.glb`, `medical_pipe.glb` | None | Barrel or long axis along +X. Origin at center. |
 | `radar.glb`, `book.glb`, `crystal.glb`, `eye.glb` | None | Upright, facing −Z. |
 | `wheelchair.glb`, `gurney.glb` | None | Chair faces −Z. Bed runs along X. |

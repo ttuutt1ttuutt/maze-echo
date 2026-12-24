@@ -11,7 +11,8 @@ export function hud(game,index,duo,mark=()=>{}){
   if(!s.map)return
   const hints=[...relics,'Chest key'].map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
   const witch=s.items.find(o=>o.kind==='Witch'),boss=s.enemies.find(e=>e.boss)
-  if(boss.hp>0)hints.push('Vance? F'+(floor(boss)+1))
+  for(const o of game.fixtures)if(o.kind==='First aid')hints.push('First aid · F'+(floor(o)+1))
+  if(boss.hp>0&&!s.alarm&&!boss.eyeDropped)hints.push('Vance? F'+(floor(boss)+1))
   hints.push('Witch · F'+(floor(witch)+1))
   $('hint').textContent=hints.join('   /   ')
  }
@@ -60,19 +61,19 @@ export function hud(game,index,duo,mark=()=>{}){
  return (p,slot,status)=>{
   const z=floor(p),t=s.time
   $('timer').textContent=clock(t);$('floor').textContent='F '+(z+1)+' / '+n
-  $('hp').textContent=Math.ceil(p.hp)+' HP';$('health').value=p.hp
-  $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+' · H NOTES'+' · M MAP'
+  $('hp').textContent=Math.ceil(p.hp)+' HP'+(p.bleed?' · BLEEDING':'');$('health').value=p.hp
+  $('quest').textContent=(s.key?'MASTER KEY':s.books.length+'/5 RELICS')+(' · ROPE '+s.ropes)+' · H NOTES'+' · M MAP'
   const critical=p.hp<35?(1-p.hp/100)*(.6+.23*Math.sin(t*9)):0
   $('damage').style.opacity=Math.max(critical,(p.hit-t)*2)
-  $('health').style.accentColor=critical?'#ed5348':'#a3e0ba'
+  $('health').style.accentColor=critical||p.bleed?'#ed5348':'#a3e0ba'
   const count=s.key?3:s.books.filter(k=>relics.slice(0,3).includes(k)).length
   const tasks=[[count===3,'Recover books ('+count+'/3)'],[s.chestKey,'Find the chest key'],[s.unlocked,'Unlock the crystal chest'],[s.key||s.books.includes(relics[3]),'Collect the blood crystal'],
-   [s.alarm,s.enemies[0].hp?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Escape to F1 Exit · Lockdown']]
+   [s.alarm,!s.enemies[0].eyeDropped?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Escape to F1 Exit · Lockdown']]
   $('task').textContent='TASK: '+tasks.find(([done])=>!done)[1]
   $('list').textContent=tasks.map(([done,label])=>(done?'✓ ':'□ ')+label).join('\n')
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
-  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Climb Ladder · or look 60° '+ladder:''
+  $('prompt').textContent=p.travel?p.travel.kind+' · '+Math.floor(100*p.travel.t)+'%':p.climb?'Climbing…':o?.edge?(o.kind==='Fallen cabinet'?'':'[E] ')+game.pass.prompt(o):o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Climb Ladder · or look 60° '+ladder:''
   $('message').textContent=!p.hp?'Signal lost · Partner still alive':status
   const contents=p.bag.map(o=>!o?'—':o.kind==='Revolver'?'Gun '+o.rounds:o.kind==='Bandage'?'Bandage '+o.count+'/3':o.kind)
   contents.push('Hands')

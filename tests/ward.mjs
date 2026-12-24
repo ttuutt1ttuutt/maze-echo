@@ -193,12 +193,12 @@ console.log('Dual ladder controls, landing latch, bite dodge and regeneration pa
  enemy.awake=-2
  step();assert.equal(enemy.mode,'chase')
  Object.assign(player,ward.center(47))
- step();assert.equal(enemy.mode,'patrol')
+ step();assert.equal(enemy.mode,'chase')
  const before={...enemy}
  step();const normal=dist(before,enemy)
  state.key=true
  const from={...enemy}
- step();assert(Math.abs(dist(from,enemy)-normal*1.35)<1e-8)
+ step();assert(Math.abs(dist(from,enemy)-normal*1.5)<1e-8)
 }
 console.log('Hearing escalation and extraction patrol speed passed')
 
@@ -383,3 +383,83 @@ console.log('Guest map pickup and shared flag placement/removal passed')
  keys.use++;g.tick(.025,[keys]);assert(p.swing>first)
 }
 console.log('Smooth crouch and melee cooldown passed')
+
+// Operate every shortcut using the same E counter as the browser.
+{
+ const world=createWard('night',5),s=world.state,p=s.players[0]
+ s.enemies.forEach(e=>e.hp=0)
+ const keys={a:0,pitch:0,f:0,r:0,slot:3,pick:0,use:0,drop:0}
+ const run=n=>{while(n--)world.tick(.025,[keys])}
+ const press=()=>{keys.pick++;run(1)}
+ function face(kind){
+  const o=world.fixtures.find(o=>o.kind===kind)
+  keys.a=Math.atan2(o.dx,-o.dy)
+  Object.assign(p,world.center(o.t))
+  run(1);assert.equal(world.focus(p),o)
+  return o
+ }
+ const door=face('Door')
+ assert(world.pass.blocked(door.x,door.y,floor(door),0))
+ press();run(15);assert(!world.pass.blocked(door.x,door.y,floor(door),0))
+ const cabinet=face('Fallen cabinet')
+ assert(world.pass.blocked(cabinet.x,cabinet.y,floor(cabinet),0))
+ assert(!world.pass.blocked(cabinet.x,cabinet.y,floor(cabinet),1))
+ for(const kind of ['Window','Vent']){
+  const o=face(kind)
+  press();press();assert(!p.travel)
+  s.ropes=1;press();assert.equal(p.travel.kind,'Tie rope')
+  run(50);assert(world.pass.controls(o).tied&&!s.ropes)
+  keys.crouch=true;run(14);press();assert.equal(p.travel.kind,kind)
+  run(200);assert(!p.travel)
+  assert.equal(world.tile(p),o.u??world.fixtures[o.other].t)
+ }
+ face('First aid');press();press()
+ assert.equal(p.bag[0].count,1)
+ keys.slot=0;keys.use++;p.bleed=s.time+8;p.hp=31
+ run(1);assert.equal(p.hp,81);assert(!p.bleed)
+ p.bleed=s.time+8;run(319);assert.equal(p.hp,81)
+ run(2);assert(p.hp>=78&&p.hp<=80)
+ s.time=s.refill;press();press();assert.equal(p.bag[0].count,1)
+}
+{
+ const g=createWard('ladder',5),s=g.state,e=s.enemies[0],p=s.players[0]
+ s.enemies.forEach(a=>a.hp=0)
+ const t=[...g.maze.shafts][0]
+ Object.assign(e,g.center(t),{hp:3,awake:-5,mode:'chase'})
+ Object.assign(p,g.center(t+25))
+ const step=()=>g.tick(.025,[{...input,a:0,f:0,r:0,pick:0,use:0,slot:3}])
+ for(let i=0;i<95;i++)step()
+ assert.equal(e.z,p.z)
+ for(const key of [false,true]){
+  s.key=key
+  Object.assign(e,{hp:0,died:s.time,mode:'dead'})
+  s.time+=key?19.9:44.9;step();assert.equal(e.hp,0)
+  for(let i=0;i<5;i++)step()
+  assert.equal(e.hp,e.maxHp);assert.equal(e.mode,'waking')
+ }
+}
+console.log('Doors, crouch barriers, rope travel, first aid, bleeding, pursuit and resurrection passed')
+
+{
+ const g=createWard('push',5),s=g.state,p=s.players[0]
+ const keys={f:1,r:0,slot:3,a:0,pitch:0,pick:0,drop:0,use:0}
+ const start={...p}
+ s.enemies.forEach(e=>e.hp=0)
+ const chair=g.chairs[0],corpse=s.enemies[0]
+ const tool={kind:'Medical pipe',id:'test',height:0}
+ s.items.push(tool)
+ for(const o of [chair,corpse,tool]){
+  Object.assign(p,start)
+  Object.assign(o,{x:p.x,y:p.y-.225,z:p.z})
+  if(o===corpse)o.died=s.time
+  const initial=o.y
+  keys.f=1;g.tick(.04,[keys])
+  assert(o.y<initial)
+  keys.f=0
+  for(let i=0;i<45;i++)g.tick(.04,[keys])
+  assert.equal(o.vy,undefined)
+  assert(o.y>initial-1.2)
+  o.y-=1
+ }
+}
+console.log('Friction stops wheelchairs, bodies and floor tools')

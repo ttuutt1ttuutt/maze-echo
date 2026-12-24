@@ -15,19 +15,24 @@ let zoom=185
 let network,log,profile,partner
 function identity(){
  const name=$('nickname').value.trim()||(host?'Player 1':'Player 2')
- profile={name,outfit:$('outfit').value,accessory:$('accessory').value,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
+ profile={name,avatar:$('avatar').value,outfit:$('outfit').value,accessory:$('accessory').value,color:$('shirt').value||(host?'#4cd5bc':'#ff91bc')}
  try{
   localStorage.setItem('maze-player',$('nickname').value.trim())
-  for(const id of ['outfit','accessory'])localStorage.setItem('ward-'+id,profile[id])
+  for(const id of ['avatar','outfit','accessory'])localStorage.setItem('ward-'+id,profile[id])
   localStorage.setItem('ward-shirt',$('shirt').value)
  }catch{}
 }
 try{
  $('nickname').value ||= localStorage.getItem('maze-player')??localStorage.getItem('ward-name')??''
  $('shirt').value ||= localStorage.getItem('ward-shirt')||''
- for(const id of ['outfit','accessory'])$(id).value=localStorage.getItem('ward-'+id)||$(id).value
+ for(const id of ['avatar','outfit','accessory'])$(id).value=localStorage.getItem('ward-'+id)||$(id).value
  zoom=Number(localStorage.getItem('ward-zoom'))||185
 }catch{}
+function portrait(){
+ $('portrait').style.backgroundPosition=($('avatar').selectedIndex*100/3)+'% center'
+}
+$('avatar').onchange=portrait
+portrait()
 function flag(t){local.mark=(local.mark||0)+1;local.flag=t}
 function resize(){
  zoom=Math.max(128,Math.min(560,zoom))
@@ -89,7 +94,7 @@ let interrupted=false,waitingForGuest=false
 function packet(d){
  if(!d)return
  if(d.profile&&typeof d.profile.name==='string'&&/^#[0-9a-f]{6}$/i.test(d.profile.color)){
-  partner={name:d.profile.name.slice(0,20),color:d.profile.color,outfit:d.profile.outfit,accessory:d.profile.accessory}
+  partner={avatar:['matron','porter','dwarf'].includes(d.profile.avatar)?d.profile.avatar:'survivor',name:d.profile.name.slice(0,20),color:d.profile.color,outfit:d.profile.outfit,accessory:d.profile.accessory}
  }
  if(log&&partner){log.confirm(d.read);log.receive(partner,d.messages)}
  if(d.type==='replace'&&host&&active){
@@ -261,7 +266,7 @@ function previewWeapon(p,now){
  if(local.use===feedback.use)return
  feedback.use=local.use
  const item=p.bag[local.slot]
- if(!p.hp||p.climb||!item||item.kind==='Bandage')return
+ if(!p.hp||p.climb||p.travel||!item||item.kind==='Bandage')return
  if(item.kind==='Revolver'){
   if(!item.rounds||feedback.time<feedback.shot)return
   feedback.shot=feedback.time+rules.shotDelay
@@ -297,7 +302,12 @@ function frame(now){
  const p=s.players[index]
  if(!host)previewWeapon(p,now)
  if(previous){
-  step+=dist(p,previous)
+  if(!p.travel)step+=dist(p,previous)
+  if(p.slot!==previous.slot||p.pick!==previous.pick||p.drop!==previous.drop)sound?.click()
+  if(p.climb&&Math.floor(p.climb.t*5)!==frame.rung)sound?.click()
+  frame.rung=p.climb?Math.floor(p.climb.t*5):-1
+  if(p.travel&&Math.floor(p.travel.t*6)!==frame.pull)sound?.step(.34)
+  frame.pull=p.travel?Math.floor(p.travel.t*6):-1
   if(step>.48){sound?.step();step=0}
   if(host&&p.shot>previous.shot)sound?.shot()
   if(p.heal!==previous.heal)sound?.heal()
@@ -311,9 +321,23 @@ function frame(now){
   if(log&&!p.climb&&previous.climb)log.action('reached floor '+(Math.floor(p.z)+1))
   if(log&&!p.hp&&previous.hp)log.action('went down')
  }
- const boss=s.enemies[0]
- if(boss.hp&&Math.abs(boss.z-p.z)<.6&&dist(boss,p)<4&&now>(frame.growl||0)){
-  sound?.growl();frame.growl=now+3400
+ // Reuse the ward's movement effects. Attenuation follows range,
+ // while radial velocity independently changes playback rate.
+ let nearest=4,source
+ for(const e of s.enemies){
+  if(!e.hp||!['chase','patrol','climbing'].includes(e.mode))continue
+  const d=Math.hypot(e.x-p.x,e.y-p.y,e.z-p.z)
+  if(d<nearest){nearest=d;source=e}
+ }
+ if(source&&now>(frame.shuffle||0)){
+  const dt=(now-(frame.lastSound||now))/1000
+  const closing=dt>0?((frame.range??nearest)-nearest)*rules.metres/dt:0
+  const rate=343/(343-Math.max(-12,Math.min(12,closing)))
+  const volume=(1-nearest/4)**.75*(Math.floor(source.z)===Math.floor(p.z)?1:.43)
+  sound?.step(volume*(source.crawl?1.3:1.05),rate*(source.crawl?.61:.79))
+  frame.range=nearest;frame.lastSound=now
+  frame.shuffle=now+(source.crawl?740:540)/(s.key?1.5:1)
+  if(now>(frame.growl||0)){sound?.growl(volume);frame.growl=now+3400}
  }
  if(!frame.dark&&s.time>=15){frame.dark=true;log.line('Power lost');sound?.cut()}
  if(!frame.beam&&s.time>=16.35){frame.beam=true;sound?.click()}
