@@ -1,4 +1,6 @@
 // Run from the repository root with node tests/ward.mjs.
+import {Group} from "../vendor/three.js"
+import {collapse} from "../ward/ragdoll.js"
 import {motion} from '../ward/motion.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -58,8 +60,14 @@ for(const n of [5,8,12,16])for(let i=0;i<(n>8?4:80);i++){
   assert.equal(s.items.filter(o=>o.kind===k).length,1)
  assert(s.items.some(o=>o.kind==="Medical pipe"&&floor(o)===0))
  assert.equal(s.enemies.filter(e=>e.boss).length,1)
+ assert.equal(s.enemies.length,Math.ceil(n/2)+(n===16?1:0))
+ assert(s.panels.length>0&&s.panels.length<n)
+ for(const box of s.panels){
+  assert(box.lights.length>=2&&box.lights.length<=3)
+  assert(box.lights.every(t=>Math.floor(t/(n*n))===floor(box)))
+ }
  for(let z=0;z<n;z+=2){
-  assert.equal(s.enemies.filter(e=>floor(e)>=z&&floor(e)<z+2).length,1)
+  assert(s.enemies.some(e=>floor(e)>=z&&floor(e)<z+2))
  }
  const occupied=new Set(s.items.filter(o=>o.kind!=='Main exit').map(g.tile))
  for(const t of occupied){
@@ -75,7 +83,7 @@ function tick(n=1){for(let i=0;i<n;i++)g.tick(.05,[input])}
 function take(k){
  const o=s.items.find(i=>i.kind===k)
  assert(o,k)
- const target=o.shelf?g.shelves.find(v=>v.id===o.shelf):o
+ const target=o
  Object.assign(p,{x:target.x,y:target.y+.04,z:target.z})
  input.pick++;tick()
 }
@@ -85,6 +93,9 @@ input.a=0
 take('Hospital map');take('Radar');assert(s.map&&s.radar)
 take('Revolver');take('Ammunition');take('Ammunition')
 take('Witch');assert(!s.key)
+take(relics[3]);assert(!s.unlocked&&!s.books.includes(relics[3]))
+take('Chest key');assert(s.chestKey)
+take(relics[3]);assert(s.unlocked&&!s.books.includes(relics[3]))
 for(const k of relics.slice(0,4))take(k)
 s.enemies.slice(1).forEach(e=>e.hp=0)
 Object.assign(p,{x:boss.x,y:boss.y+.08,z:boss.z,hp:100})
@@ -211,14 +222,20 @@ console.log('Hearing escalation and extraction patrol speed passed')
  Object.assign(me,{x:spare.x,y:spare.y+.05,z:spare.z})
  keys.pick++;run(1)
  assert(me.error&&me.notice.includes('Inventory full')&&state.items.includes(spare)&&me.ammo===7)
- const book=state.items.find(o=>o.shelf&&relics.includes(o.kind))
- const shelf=world.shelves.find(o=>o.id===book.shelf)
- Object.assign(me,world.center(world.tile(shelf)))
- keys.a=shelf.side*Math.PI/2
- assert.equal(world.focus(me),shelf)
+ const book=state.items.find(o=>o.mount&&relics.includes(o.kind))
+ Object.assign(me,world.center(world.tile(book)))
+ keys.a=book.side*Math.PI/2
+ assert.equal(world.focus(me),book)
  keys.pick++;run(1)
- assert(state.books.includes(book.kind)&&state.searched.includes(shelf.id))
+ assert(state.books.includes(book.kind))
  assert(!state.items.includes(book)&&!me.error)
+ const panel=state.panels[0]
+ Object.assign(me,world.center(world.tile(panel)));keys.a=0
+ for(const mode of [1,2,1]){
+  keys.pick++;run(1)
+  assert.equal(panel.mode,mode)
+  assert(state.panels.slice(1).every(box=>box.mode===0))
+ }
  assert(state.enemies.some(e=>e.crawl))
  for(const b of world.beds){
   assert(world.maze.walls.has(world.maze.edge(Math.floor(b.x),Math.floor(b.y),b.side,floor(b))))
@@ -236,4 +253,51 @@ console.log('Hearing escalation and extraction patrol speed passed')
  keys.use++;world.tick(.04,[keys])
  assert.equal(e.hp,0);assert.equal(e.mode,'dead');assert(e.died>0)
 }
-console.log('Drops, inventory limits, shelf search, wall beds, diagonal chase and death passed')
+console.log('Drops, inventory limits, direct shelf pickups, wall beds, diagonal chase and death passed')
+
+for(const distance of [.6,1.5,2.2])for(const angle of [Math.PI,Math.PI/2]){
+ const g=createWard('crawler',8),{players,enemies}=g.state,p=players[0],e=enemies[1]
+ Object.assign(p,{gun:true,ammo:3})
+ Object.assign(e,{x:p.x,y:p.y-distance,z:p.z,hp:3,crawl:true,a:angle,awake:-3})
+ const keys={...control,a:0,pitch:-Math.atan2(.24,distance),slot:0,use:1}
+ const origin=p.y
+ g.tick(.02,[keys])
+ assert.equal(e.hp,2)
+ assert(p.y>origin)
+ g.tick(.02,[{...keys,use:2}])
+ assert.equal(p.ammo,2)
+}
+for(const n of [5,8,12,16]){
+ const g=createWard('carts',n)
+ for(const [t,neighbors] of g.neighbors.entries()){
+  const a=g.center(t)
+  for(const u of neighbors){
+   const b=g.center(u)
+   for(const f of [0,.25,.5,.75])
+    assert(g.maze.clearAt(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,floor(a)))
+  }
+ }
+}
+console.log('Crawler targeting, recoil, shot timing and furniture clearance passed')
+
+for(const crawl of [true,false]){
+ const g=createWard('fall',5),body=new Group()
+ function child(parent){
+  const part=new Group()
+  parent.add(part)
+  return part
+ }
+ const legs=[child(body),child(body)]
+ const rig={body,legs,knees:legs.map(child),arms:[child(body),child(body)],head:child(body)}
+ const e={...g.state.players[0],crawl,died:1,impact:0}
+ collapse(rig,e,1,g.maze)
+ const initial=rig.joints.head.point.y
+ collapse(rig,e,4,g.maze)
+ assert.equal(rig.joints.frame,132)
+ assert(rig.joints.head.point.y<initial&&rig.joints.head.point.y<.1)
+ for(const {point,r} of rig.joints.points)assert(point.y>=r)
+ const settled=body.position.clone()
+ collapse(rig,e,100,g.maze)
+ assert(body.position.equals(settled))
+}
+console.log('Standing and crawling ragdolls settle and stay on the floor')

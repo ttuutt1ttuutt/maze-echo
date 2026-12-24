@@ -15,8 +15,9 @@ export function audio(){
   return gain.gain
  }
  sound(4200,.028,0,0,true);sound(59,.052);sound(121,.022)
+ const staticNoise=sound(177,0),hiss=sound(750,0,0,0,true)
  const lockdown=sound(77,0),air=sound(680,.004,0,0,true)
- let heart=0,active=false
+ let heart=0,active=false,lastBuzz=0
  return {
   vitals(hp,key){
    const now=ac.currentTime
@@ -33,6 +34,12 @@ export function audio(){
   swipe(){sound(990,.48,.38,0,true)},
   cut(){sound(77,.62,.55);sound(600,.4,.34,0,true)},
   click(){sound(2800,.25,.09,0,true)},
+  buzz(level){
+   if(lastBuzz===level)return
+   lastBuzz=level
+   staticNoise.setTargetAtTime(.072*level,ac.currentTime,.09)
+   hiss.setTargetAtTime(.16*level,ac.currentTime,.09)
+  },
   scare(){sound(1400,.38,.32,0,true);sound(84,.5,.6)},
   growl(){sound(48,.43,1.6);sound(210,.63,1.5,.15,true)}
  }

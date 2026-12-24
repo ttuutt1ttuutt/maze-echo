@@ -39,9 +39,8 @@ export function basic(canvas,game){
     if(u<.29)for(let j=0;j<8;j++)c.fillRect(i,top+size*(j+.5)/8,2,size*.023)
    }
   }
-  const objects=[...state.items.filter(o=>!o.shelf),
-   ...game.shelves.filter(o=>!state.searched.includes(o.id)),
-   ...state.enemies.filter(e=>e.hp||state.time-e.died<1.35)]
+  const objects=[...state.items,...state.panels,...state.enemies,
+   ...maze.obstacles[z].map(o=>({...o,kind:o.cart?'Cart':'Table'}))]
   if(duo&&state.players[1-index].hp)objects.push(state.players[1-index])
   const project=o=>({o,d:(o.x-p.x)*sin-(o.y-p.y)*cos,side:(o.x-p.x)*cos+(o.y-p.y)*sin})
   for(const {o,d,side} of objects.map(project).sort((a,b)=>b.d-a.d)){
@@ -50,7 +49,7 @@ export function basic(canvas,game){
    if(x<0||x>=w||depths[Math.floor(x/2)]<d-.01)continue
    const person=o.maxHp||o.hp||o.kind==='Witch'
    const fall=o.died?Math.max(.08,1-(state.time-o.died)*1.8):1
-   const height=size*(person?(o.crawl?.27:.61)*fall:o.kind==='Main exit'||o.kind==='Shelf'?.74:.11)
+   const height=size*(person?(o.crawl?.27:.61)*fall:o.kind==='Main exit'||o.kind==='Breaker'?.74:o.kind==='Cart'||o.kind==='Table'?.34:.11)
    c.fillStyle=o.color||(o.hp?'#a34e39':person?'#845c9b':'#eed594')
    c.fillRect(x-height*.18,bottom-height,height*.36,height)
    if(person){
@@ -58,7 +57,7 @@ export function basic(canvas,game){
    }
    c.font='bold 14px monospace';c.textAlign='center';c.fillStyle='white'
    c.shadowColor='black';c.shadowBlur=4
-   c.fillText(o.name||o.kind||(o.boss?'Vance':'Patient')+' · '+o.hp+' HP',x,bottom-height*1.16-4)
+   c.fillText(o.chest&&!state.unlocked?'Crystal chest':o.name||o.kind||(o.boss?'Vance':'Patient')+' · '+o.hp+' HP',x,bottom-height*1.16-4)
    c.shadowBlur=0
   }
   if(state.time>=15){
@@ -67,6 +66,10 @@ export function basic(canvas,game){
    glow.addColorStop(0,'rgba(0,0,0,'+(1-fade)+')')
    glow.addColorStop(1,'#000e')
    c.fillStyle=glow;c.fillRect(0,0,w,h)
+   const box=state.panels.find(o=>o.mode===2&&Math.floor(o.z)===z)
+   if(box&&box.lights.some(t=>Math.hypot(game.center(t).x-p.x,game.center(t).y-p.y)<1.5)){
+    c.fillStyle='#ffe6a322';c.fillRect(0,0,w,h)
+   }
    if(red){
     c.fillStyle='rgba(225,12,5,'+(.09+.08*Math.sin(state.time*4.2))+')'
     c.fillRect(0,0,w,h)

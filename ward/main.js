@@ -58,12 +58,12 @@ function start(){
   game=createWard(code,n)
   try{
    if(!renderer||!canvas.getContext('webgl2')&&!canvas.getContext('webgl'))useBasic('WebGL unavailable')
-   else render=renderer(canvas,game,code,()=>sound?.scare())
+   else render=renderer(canvas,game,code,()=>sound?.scare(),level=>sound?.buzz(level))
   }catch(error){useBasic(error)}
   display=hud(game,host?0:1,duo)
   Object.assign(game.state.players[host?0:1],profile)
   log=chat(profile,host,duo)
-  if(!duo)log.line('Entered Ward 13 · Search shelves with E')
+  if(!duo)log.line('Entered Ward 13 · E to pick up items or use switches')
   if(duo){
    network=motion(game)
    Object.assign(game.state.players[host?1:0],partner)

@@ -28,7 +28,7 @@ export function hud(game,index,duo){
    c.moveTo(0,-19);c.lineTo(-13,13);c.lineTo(0,8);c.lineTo(13,13);c.closePath();c.stroke();c.fill();c.restore()
   }
   if(!s.map)return
-  const hints=relics.map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
+  const hints=[...relics,'Chest key'].map(k=>s.items.find(o=>o.kind===k)).filter(Boolean).map(o=>o.kind+' ↑ F'+(floor(o)+1))
   const witch=s.items.find(o=>o.kind==='Witch'),boss=s.enemies.find(e=>e.boss)
   if(boss.hp>0)hints.push('Vance? F'+(floor(boss)+1))
   hints.push('Witch · F'+(floor(witch)+1))
@@ -44,7 +44,7 @@ export function hud(game,index,duo){
   }
   const radius=Math.min(4,(now-start)*2)
   for(const o of s.items){
-   if(o.shelf||floor(o)!==z||o.kind==='Main exit'||o.kind==='Witch')continue
+   if(floor(o)!==z||o.kind==='Main exit'||o.kind==='Witch')continue
    const range=dist(origin,o)
    if(previousRadius<range&&range<=radius)echoes.set(o.id,{...o,at:now})
   }
@@ -78,13 +78,13 @@ export function hud(game,index,duo){
   $('damage').style.opacity=Math.max(critical,(p.hit-t)*2)
   $('health').style.accentColor=critical?'#ed5348':'#a3e0ba'
   const count=s.key?3:s.books.filter(k=>relics.slice(0,3).includes(k)).length
-  const tasks=[[count===3,'Recover books ('+count+'/3)'],[s.key||s.books.includes(relics[3]),'Collect the blood crystal'],
+  const tasks=[[count===3,'Recover books ('+count+'/3)'],[s.chestKey,'Find the chest key'],[s.unlocked,'Unlock the crystal chest'],[s.key||s.books.includes(relics[3]),'Collect the blood crystal'],
    [s.alarm,s.enemies[0].hp?'Defeat Dr. Vance':'Collect Dr. Vance’s eye'],[s.key,'Trade with the Witch'],[false,'Return to the F1 exit · Lockdown']]
   $('task').textContent='TASK: '+tasks.find(([done])=>!done)[1]
   $('list').textContent=tasks.map(([done,label])=>(done?'✓ ':'□ ')+label).join('\n')
   const o=game.focus(p),tile=game.tile(p)
   const ladder=maze.shafts.has(tile)?'up':maze.shafts.has(tile-n*n)?'down':''
-  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Shelf'?'Search shelf':o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
+  $('prompt').textContent=p.climb?'Climbing…':o?'[E] '+(o.kind==='Main exit'?'Unlock main exit':o.kind==='Breaker'?['Open breaker cover','Pull lever · local lights on','Pull lever · local lights off'][o.mode]:o.chest&&!s.unlocked?(s.chestKey?'Unlock crystal chest':'Crystal chest · key required'):o.kind==='Witch'?'Trade with the Witch':'Pick up '+o.kind+(o.rounds?' ('+o.rounds+' rounds)':'')):ladder?'[W] Face ladder or look 60° '+ladder:''
   $('message').textContent=!p.hp?'Signal lost · Partner still alive':status
   const contents=[p.gun?'Gun '+p.ammo:'—',p.pipe?(p.tool||'Pipe'):'—','Bandage '+p.wraps+'/3','Hands']
   bars.forEach((el,i)=>{el.textContent=(i+1)+' '+contents[i];el.className=slot===i?'equipped':''})

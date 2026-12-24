@@ -1,3 +1,4 @@
+import {collapse} from './ragdoll.js'
 import * as T from '../vendor/three.js'
 import {relics,rules as R} from './config.js'
 import {floor,dist,facing} from './game.js'
@@ -115,7 +116,7 @@ function figure(g,variant,boss=false,witch=false){
  const eye=lit(boss?0xff712f:witch?0xa1ffdb:0xd3d7ad)
  const body=group(g),head=group(body,0,.505,0),arms=[],legs=[],knees=[]
  oval(body,cloth,0,.34,0,.096,.134,.065)
- mesh(body,new T.CylinderGeometry(.078,witch?.155:.1,witch?.37:.17,16),cloth,0,witch?.21:.3,0,1,1,.75)
+ mesh(body,new T.CylinderGeometry(.078,witch?.105:.1,.17,16),cloth,0,.3,0,1,1,.75)
  for(let j=-3;j<=3;j++)oval(body,cloth,j*.022,.3,-.055+.002*j*j,.009,.088,.009).rotation.z=j*.08
  oval(body,skin,0,.46,0,.038,.06,.036)
  oval(head,skin,0,.017,0,.061,.079,.064)
@@ -191,6 +192,8 @@ function figure(g,variant,boss=false,witch=false){
   for(let i=0;i<11;i++)oval(body,i%3?0x703c34:eye,.08+Math.sin(i)*.04,.447+Math.cos(i)*.042,-.05,.027,.034,.025)
  }
  if(witch){
+  oval(body,cloth,0,.255,-.058,.1,.043,.124)
+  block(body,cloth,0,.195,-.122,.178,.108,.052)
   mesh(head,new T.ConeGeometry(.108,.22,24),cloth,0,.163,0,1,1,1).rotation.z=.28
   oval(head,cloth,0,.071,0,.143,.012,.129)
   oval(body,eye,0,.392,-.076,.012,.019,.01)
@@ -199,7 +202,23 @@ function figure(g,variant,boss=false,witch=false){
 }
 function prop(g,k){
  const red=0x852b23
- if(k==='Witch'){figure(g,1,false,true);return}
+ if(k==='Witch'){
+  const w=figure(g,1,false,true)
+  w.body.position.y=.023
+  w.legs.forEach((leg,i)=>{
+   leg.rotation.x=1.44;w.knees[i].rotation.x=-1.43
+   w.arms[i].rotation.x=.39
+  })
+  g.userData.witch=w
+  return
+ }
+ if(k==='Chest key'){
+  const brass=0xffc04b
+  mesh(g,new T.TorusGeometry(.032,.008,8,20),brass,-.044,0,0,1,1,1)
+  block(g,brass,.03,0,0,.105,.014,.014)
+  for(const x of [.058,.08])block(g,brass,x,-.014,0,.012,.027,.014)
+  return
+ }
  if(k==='Main exit'){
   for(const x of [-.16,.16]){
    block(g,steel,x,.39,0,.31,.78,.045)
@@ -359,7 +378,7 @@ function survivor(scene){
   body.position.y=Math.abs(stride)*.009+Math.sin(time*3)*.002
   head.rotation.x=q.pitch*.65
   const recoil=Math.max(0,q.shot-time-R.shotDelay+.18)
-  const swing=Math.max(0,q.swing-time-R.swingTime+.43)
+  const swing=swingPhase(q.swing-time)
   const aim=slot===0?q.pitch*.65+recoil:slot===1?swing*2:-.3
   for(const {side,thigh,shin,upper,fore} of limbs){
    thigh.rotation.x=.48*side*stride
@@ -420,7 +439,34 @@ function broadcast(){
  })
  return new T.MeshBasicMaterial({map:image})
 }
-export function renderer(canvas,game,code,scare=()=>{}){
+function corridor(){
+ const map=paint(256,160,(c,w,h)=>{
+  c.fillStyle='#010306';c.fillRect(0,0,w,h)
+  c.translate(128,78)
+  for(let i=0;i<9;i++){
+   const scale=.74**i
+   c.save();c.scale(scale,scale)
+   c.fillStyle=i%2?'#182622':'#21342e';c.fillRect(-132,-84,264,168)
+   c.fillStyle='#0c1416';c.fillRect(-132,8,264,80)
+   c.fillStyle='#76847e';c.fillRect(-28,-76,56,5)
+   c.fillStyle='#020607'
+   for(const side of [-1,1])c.fillRect(side*112-8,-47,16,103)
+   c.fillStyle='#05090b';c.fillRect(-96,-62,192,126)
+   c.fillStyle='rgba(0,0,0,'+i*.1+')';c.fillRect(-132,-84,264,168)
+   c.restore()
+  }
+  for(let y=-78;y<82;y+=3){c.fillStyle='#0006';c.fillRect(-128,y,256,1)}
+ })
+ return new T.MeshBasicMaterial({map})
+}
+function swingPhase(remaining){
+ const t=1-Math.max(0,Math.min(1,remaining/R.swingTime))
+ const smooth=v=>v*v*(3-2*v)
+ if(t<.32)return -.42*smooth(t/.32)
+ if(t<.65)return -.42+1.42*smooth((t-.32)/.33)
+ return 1-smooth((t-.65)/.35)
+}
+export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
  const r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
  // Split red and blue slightly at the edges of the tape.
  const tape=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace})
@@ -457,13 +503,24 @@ export function renderer(canvas,game,code,scare=()=>{}){
  const ambient=new T.HemisphereLight(0xb4d2ec,0x625445,.48)
  const lights=Array.from({length:3},()=>new T.PointLight(0xffe7bb,1,2.4,1.7))
  scene.add(ambient,...lights)
- const fixtures=[],screens=[],cabinets=[],face=broadcast()
+ const fixtures=[],screens=[],boxes=[],face=broadcast(),hall=corridor()
+ const chest=game.state.items.find(o=>o.chest)
+ const trunk=group(scene,chest.x,floor(chest),chest.y)
+ trunk.rotation.y=-chest.side*pi/2
+ block(trunk,0x44251c,0,.093,0,.39,.18,.275)
+ const lid=group(trunk,0,.185,-.135)
+ block(lid,0x643525,0,.024,.135,.404,.052,.287)
+ for(const x of [-.142,.142]){
+  block(trunk,steel,x,.093,0,.029,.182,.282)
+  block(lid,steel,x,.024,.135,.03,.058,.29)
+ }
+ block(lid,0xeeb754,0,-.01,.285,.065,.077,.015)
+ block(lid,black,0,-.013,.295,.012,.032,.005)
+ const boxLabel=sign('⚡ POWER','#201705','#efbf49')
  const freeBay=(x,y,z)=>{
   const t=x+y*n+z*n*n
   return !maze.shafts.has(t)&&!maze.shafts.has(t-n*n)
  }
- const shelfLabel=sign('SEARCH','#ffeac1','#593b20')
- const shelfLight=lit(0xfcbf64)
  const torchBody=group(camera)
  const tube=mesh(torchBody,new T.CylinderGeometry(.022,.019,.145,20),black,0,0,0,1,1,1)
  tube.rotation.x=pi/2
@@ -516,8 +573,9 @@ export function renderer(canvas,game,code,scare=()=>{}){
     const tv=group(dynamic,bay.position.x,z,by)
     tv.rotation.y=bay.rotation.y
     const picture=block(tv,face,0,.6,.099,.29,.19,.002)
-    picture.visible=false
-    screens.push({picture,x:room.right?n-.15:.15,y:by,z:z+.5,armed:true,until:0,rand:randomizer(code+z+room.name)})
+    const pathway=rand()<.55
+    picture.visible=pathway
+    screens.push({picture,x:room.right?n-.15:.15,y:by,z:z+.5,pathway,since:null,armed:true,until:0,rand:randomizer(code+z+room.name)})
     for(let j=-6;j<=6;j++){
      block(bay,lamp,j*.019,.604,.09,.02,j===0?.11:Math.abs(j)===1?.036:.004,.002)
     }
@@ -534,15 +592,44 @@ export function renderer(canvas,game,code,scare=()=>{}){
   for(const shelf of game.shelves.filter(o=>floor(o)===z)){
    const rack=group(level,shelf.x,z,shelf.y)
    rack.rotation.y=-shelf.side*pi/2
-   block(rack,0x412d21,0,.37,-.049,.55,.74,.026)
-   for(const x of [-.26,.26])block(rack,rust,x,.37,0,.023,.74,.119)
-   for(const h of [.06,.25,.44,.63,.74])block(rack,steel,0,h,0,.55,.018,.12)
-   for(let j=0;j<5;j++)block(rack,j%2?0x6f5841:0x9f926c,-.18+j*.09,.32,0,.076,.127,.071)
-   const indicator=group(dynamic,shelf.x,z,shelf.y)
-   indicator.rotation.y=rack.rotation.y
-   block(indicator,shelfLight,0,.65,.047,.46,.013,.027)
-   block(indicator,shelfLabel,0,.53,.065,.34,.083,.012)
-   cabinets.push({indicator,id:shelf.id})
+   if(shelf.rack){
+    block(rack,steel,0,.515,0,.47,.018,.144)
+    for(const x of [-.19,.19]){
+     block(rack,rust,x,.49,-.054,.025,.22,.023)
+     block(rack,steel,x,.475,.004,.019,.019,.139).rotation.x=-.58
+    }
+   }else{
+    block(rack,0x412d21,0,.37,-.057,.55,.74,.017)
+    for(const x of [-.26,.26])block(rack,rust,x,.37,0,.023,.74,.119)
+    for(const h of [.06,.25,.44,.68,.74])block(rack,steel,0,h,0,.55,.018,.134)
+    for(let j=0;j<5;j++)block(rack,j%2?0x6f5841:0x9f926c,-.18+j*.09,.32,0,.076,.127,.071)
+   }
+  }
+  for(const o of maze.obstacles[z]){
+   const table=group(level,o.x,z,o.y)
+   block(table,o.cart?steel:0x624435,0,.273,0,o.w,.024,o.d)
+   if(o.cart)block(table,steel,0,.11,0,o.w,.014,o.d)
+   for(const x of [-.11,.11])for(const y of [-.08,.08]){
+    block(table,rust,x,.14,y,.018,.255,.018)
+    if(o.cart)oval(table,black,x,.027,y,.023,.027,.014)
+   }
+   block(table,bone,.034,.291,0,.13,.008,.095).rotation.y=.24
+   for(const x of [-.088,-.049])block(table,0x708a7a,x,.32,.036,.029,.069,.027)
+  }
+  const panel=game.state.panels.find(p=>floor(p)===z)
+  if(panel){
+   const box=group(dynamic,panel.x,z+.52,panel.y)
+   block(box,steel,0,0,-.02,.32,.38,.052)
+   block(box,black,0,0,.01,.245,.29,.015)
+   const cover=group(box,-.16,0,.048)
+   block(cover,steel,.16,0,0,.32,.38,.018)
+   block(cover,boxLabel,.16,.042,.012,.262,.075,.01)
+   block(cover,black,.274,-.066,.022,.019,.076,.023)
+   const lever=group(box,0,0,.022)
+   block(lever,steel,0,0,.055,.018,.023,.112)
+   block(lever,0xbb3024,0,0,.115,.145,.032,.028)
+   const led=oval(box,lit(0xff963e),0,.207,.019,.02,.012,.012)
+   boxes.push({z,cover,lever,led})
   }
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
    const t=x+y*n+z*n*n,g=group(level,x+.5,z,y+.5)
@@ -563,9 +650,10 @@ export function renderer(canvas,game,code,scare=()=>{}){
     for(let i=0;i<(up?8:2);i++)block(g,0xc5a050,s*.43,i/8+.05,0,.035,.029,.58)
    }
    if(!up&&((x+y+z)%3===0||x===Math.floor(n/2)&&y%2===n%2)){
-    fixtures.push({x:x+.5,y:y+.5,z:z+.5})
+    const lightMat=panel?.lights.includes(t)?lit(0xc4d6c8):lamp
+    fixtures.push({x:x+.5,y:y+.5,z:z+.5,lightMat})
     block(g,black,0,.934,0,.31,.045,.69)
-    for(const i of [-1,1])block(g,lamp,i*.066,.904,0,.044,.023,.59)
+    for(const i of [-1,1])block(g,lightMat,i*.066,.904,0,.044,.023,.59)
    }
    for(let i=0;i<3;i++)if(!up&&!down&&rand()<.33){
     block(g,i?0x594e3f:0x988e72,rand()*.7-.35,.002+i*.001,rand()*.7-.35,.088,.002,.12).rotation.y=rand()*pi
@@ -622,7 +710,10 @@ export function renderer(canvas,game,code,scare=()=>{}){
   const breathe=Math.sin(performance.now()*.0017)*.002
   const run=p.running?1.45:1
   const bob=moving?Math.sin(pace)*.017*run:0,sway=moving?Math.sin(pace*.5)*.014*run:0
-  camera.position.set(p.x,p.z+breathe+bob,p.y);camera.rotation.set(pitch+bob*.25,-a,sway,'YXZ')
+  const age=time-(p.shot-R.shotDelay)
+  const recoil=p.shot&&age>=0?Math.exp(-age*11)*Math.sin(age*35):0
+  camera.position.set(p.x,p.z+breathe+bob,p.y)
+  camera.rotation.set(pitch+bob*.25+recoil*.074,-a+recoil*.013,sway+recoil*.023,'YXZ')
   const on=time<15,draw=Math.min(1,Math.max(0,(time-15.36)/.96))
   const beam=Math.min(1,Math.max(0,(time-16.32)*9))
   torchBody.visible=draw>0
@@ -651,17 +742,32 @@ export function renderer(canvas,game,code,scare=()=>{}){
     if(!layers[other])buildFloor(other)
    }
   }
-  for(const rack of cabinets)rack.indicator.visible=!state.searched.includes(rack.id)
-  for(const tv of screens){
-   if(floor(tv)!==z)continue
-   const d=dist(tv,p)
-   if(d>1.7)tv.armed=true
-   if(tv.armed&&moving&&d<1.32&&game.visible(p,tv)&&facing(p,tv)>0){
-    tv.armed=false
-    if(tv.rand()<.36){tv.until=time+.68;scare()}
-   }
-   tv.picture.visible=time<tv.until
+  trunk.visible=floor(chest)===z
+  lid.rotation.x=state.unlocked?-1.72:0
+  for(const box of boxes){
+   const mode=state.panels.find(o=>floor(o)===box.z).mode
+   box.cover.rotation.y=mode?-1.87:0
+   box.lever.rotation.x=mode===2?-.84:.84
+   box.led.material.color.set(mode===2?0x75ff92:0xff963e)
   }
+  let noise=0
+  for(const tv of screens){
+   if(floor(tv)!==z){tv.since=null;continue}
+   const d=dist(tv,p),near=d<1.32&&game.visible(p,tv)
+   if(d>1.7)tv.armed=true
+   if(tv.armed&&moving&&near&&facing(p,tv)>0){
+    tv.armed=false
+    if(tv.rand()<.09){tv.until=time+.68;scare()}
+   }
+   if(!near||moving)tv.since=null
+   else if(tv.since===null)tv.since=time
+   const hum=tv.pathway&&tv.since!==null?Math.min(1,Math.max(0,time-tv.since-4)):0
+   noise=Math.max(noise,hum)
+   tv.picture.material=time<tv.until?face:hall
+   tv.picture.visible=tv.pathway||time<tv.until
+   tv.picture.position.y=.6+hum*.009*Math.sin(time*83)
+  }
+  buzz(state.end?0:noise)
   let step=game.tile(p)
   for(const guide of exitLights){
    guide.visible=false
@@ -675,11 +781,19 @@ export function renderer(canvas,game,code,scare=()=>{}){
    guide.position.set(cell.x+dx*.33,z,cell.y+dy*.33)
    guide.rotation.y=Math.atan2(-dx,-dy)
   }
-  const near=fixtures.filter(l=>floor(l)===z&&dist(l,p)<4&&game.visible(p,l)).sort((a,b)=>dist(a,p)-dist(b,p))
+  const circuit=state.panels.some(o=>floor(o)===z&&o.mode===2)
+  const near=[]
+  for(const l of fixtures){
+   if(floor(l)!==z)continue
+   const live=circuit&&l.lightMat!==lamp
+   if(l.lightMat!==lamp)l.lightMat.color.copy(live?new T.Color(0xffe5b3):lamp.color)
+   if((live||on||state.key)&&dist(l,p)<4&&game.visible(p,l))near.push(l)
+  }
+  near.sort((a,b)=>dist(a,p)-dist(b,p))
   lights.forEach((light,i)=>{
-   const point=near[i]
-   light.intensity=point?power*(state.key?1.45:1.08):0
-   light.color.set(state.key?0xff331e:i?0xffe0ae:0xd0ebe4)
+   const point=near[i],live=point&&circuit&&point.lightMat!==lamp
+   light.intensity=!point?0:live?1.55:power*(state.key?1.45:1.08)
+   light.color.set(live?0xffe5b3:state.key?0xff331e:i?0xffe0ae:0xd0ebe4)
    if(point)light.position.set(point.x,z+.86,point.y)
   })
   torch.intensity=flash?24:beam*4.1
@@ -694,11 +808,12 @@ export function renderer(canvas,game,code,scare=()=>{}){
    }
   }
   for(const o of state.items){
-   if(o.shelf||floor(o)!==z||dist(o,p)>6||!game.visible(p,o))continue
+   if(o.chest&&!state.unlocked||floor(o)!==z||dist(o,p)>6||!game.visible(p,o))continue
    if(!models.has(o.id)){
     const g=group(scene),model=group(g);prop(model,o.kind)
     if(!['Witch','Main exit'].includes(o.kind)){
-     if(o.kind!==relics[3]&&o.kind!==relics[4])model.rotation.x=-pi/2
+     if(o.lean)model.rotation.set(-.47,0,pi/2)
+     else if(!o.mount&&o.kind!==relics[3]&&o.kind!==relics[4])model.rotation.x=-pi/2
      model.updateMatrixWorld(true)
      model.position.y=-new T.Box3().setFromObject(model).min.y+.001
      const ink=new T.LineBasicMaterial({color:0xfff3bc,transparent:true,opacity:0,depthWrite:false})
@@ -710,9 +825,16 @@ export function renderer(canvas,game,code,scare=()=>{}){
     models.set(o.id,g)
    }
    const g=models.get(o.id)
-   g.visible=true;g.position.set(o.x,z+(o.height||0),o.y)
+   g.visible=true;g.position.set(o.x,z+(o.kind==='Witch'?0:o.height||0),o.y)
+   if(o.lean||o.mount)g.rotation.y=-o.side*pi/2
    if(o.flight)g.rotation.y=time*8
-   if(o.kind==='Witch')g.rotation.y=Math.atan2(o.x-p.x,o.y-p.y)
+   if(o.kind==='Witch'){
+    g.rotation.y=pi-o.side*pi/2
+    const target=state.players[o.look],head=g.children[0].userData.witch.head
+    const delta=target&&o.until>time?Math.atan2(o.x-target.x,o.y-target.y)-g.rotation.y:0
+    const turn=Math.max(-1.25,Math.min(1.25,Math.atan2(Math.sin(delta),Math.cos(delta))))
+    head.rotation.y+=(turn-head.rotation.y)*.16
+   }
    if(g.userData.ink){
     const d=dist(p,o),dot=((o.x-p.x)*Math.sin(a)-(o.y-p.y)*Math.cos(a))*Math.cos(pitch)-.45*Math.sin(pitch)
     const near=1-Math.min(1,Math.max(0,(d-R.reach/R.metres)*3))
@@ -721,8 +843,7 @@ export function renderer(canvas,game,code,scare=()=>{}){
    }
   }
   state.enemies.forEach((e,i)=>{
-   const death=e.hp?0:Math.min(1,(time-e.died)/1.35)
-   const show=death<1&&floor(e)===z&&dist(p,e)<6&&game.visible(p,e)
+   const show=floor(e)===z&&dist(p,e)<6&&game.visible(p,e)
    if(!show){
     if(patients[i])patients[i].bar.visible=patients[i].body.visible=false
     return
@@ -733,29 +854,32 @@ export function renderer(canvas,game,code,scare=()=>{}){
     block(rig.bar,lit(0x261715),0,0,0,.29,.022,.004)
     rig.fill=block(rig.bar,lit(0xc64135),0,0,.004,.28,.012,.002)
    }
-   const f=patients[i],u=e.awake?Math.max(0,Math.min(1,(time-e.awake)/R.wakeTime)):0
+   const f=patients[i]
+   if(!e.hp){
+    f.body.visible=true;f.bar.visible=false
+    collapse(f,e,time,maze)
+    return
+   }
+   const u=e.awake?Math.max(0,Math.min(1,(time-e.awake)/R.wakeTime)):0
    const rise=u*u*(3-2*u),stun=e.stun>time
    const walk=e.mode==='chase'||e.mode==='patrol'
    const swing=walk?Math.sin(time*(e.mode==='patrol'?5:8)+i):0
    const wind=e.bite?Math.max(0,1-(e.bite-time)/R.windup):0
    const snap=Math.max(0,1-(time-(e.snap??-1))/R.recovery)
    const twitch=u>0&&u<1?Math.sin(time*37)*.065:0
-   const fall=Math.min(1,death*2),crawl=e.crawl?rise:0
-   const lunge=.13*snap-.29*(1-rise)+.19*fall
+   const crawl=e.crawl?rise:0
+   const lunge=.13*snap-.29*(1-rise)
    const jerk=u>0&&u<1&&Math.sin(time*13+i)>.32?Math.sin(time*61)*.38:0
    f.body.visible=true
-   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.31*(1-rise)+.014*Math.abs(swing)+crawl*.12+.09*fall-.25*Math.max(0,death-.55),e.y-Math.cos(e.a)*lunge)
+   f.body.position.set(e.x+Math.sin(e.a)*lunge,z+.31*(1-rise)+.014*Math.abs(swing)+crawl*.12,e.y-Math.cos(e.a)*lunge)
    f.body.rotation.set((rise-1)*pi/2+(stun?-.48:-.15*rise)+wind*.23-snap*.33,-e.a,twitch+.085*swing,'YXZ')
    f.body.rotation.x+=(-1.08+.06*swing)*crawl
-   f.body.rotation.x+=(-1.48-f.body.rotation.x)*fall
-   f.body.rotation.z+=.2*fall
    f.head.rotation.x=.82*crawl+jerk+.52*wind-.48*snap-.26*(1-u)+twitch*2
    f.head.rotation.y=Math.sin(time*2.8+i)*.16+jerk
    f.arms.forEach((arm,j)=>{
     const lift=Math.max(0,rise-(1-u)*j*.3)
     arm.rotation.x=stun?0:lift*(.72+.37*swing*(j?1:-1)+wind*1.38+snap*.88)+twitch
     if(crawl)arm.rotation.x=1.28+.68*swing*(j?1:-1)
-    arm.rotation.x*=1-fall
     const stride=swing*(j?1:-.61)
     f.legs[j].rotation.x=.17+stride*.42
     f.knees[j].rotation.x=-.12-.52*Math.max(0,-stride)
@@ -790,9 +914,9 @@ export function renderer(canvas,game,code,scare=()=>{}){
   arm.position.set(p.slot===0?.019:-.008,p.slot===0?-.03:-.018,p.slot===0?.051:0)
   arm.visible=held.some(m=>m.visible)
   sleeve.color.set(p.color||0x477672).multiplyScalar(.45)
-  hands.position.y=-.158+(.7*bob+breathe)
-  const strike=Math.sin(pi*Math.min(1,Math.max(0,(p.swing-time-R.swingTime+.39)/.39)))
-  hands.rotation.x=flash?.18:-strike*.7;hands.rotation.y=strike*.55
+  const strike=p.slot===1?swingPhase(p.swing-time):0
+  hands.position.set(.144-.24*strike,-.158+.7*bob+breathe-.069*strike,-.37-.068*Math.abs(strike)+recoil*.05)
+  hands.rotation.set(.39*recoil-.85*strike,.89*strike,.57*strike)
   r.setRenderTarget(tape);r.render(scene,camera)
   r.setRenderTarget(null);r.render(screen,lens)
  }

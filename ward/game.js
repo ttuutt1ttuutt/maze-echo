@@ -1,5 +1,5 @@
 import {hospital} from './layout.js'
-import {rules as R,relics,equipment} from './config.js'
+import {rules as R,relics} from './config.js'
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const floor=p=>Math.floor(p.z)
 export const facing=(p,o)=>Math.sin(p.a)*(o.x-p.x)-Math.cos(p.a)*(o.y-p.y)
@@ -59,7 +59,16 @@ export function createWard(code,n){
    anchors.set(t,k);break
   }
  }
- const available=all.filter(t=>!landings.has(t)&&fromExit[t]>0)
+ // The north end of the central hall is reserved for a breaker on some floors.
+ const panelFloors=Array.from({length:n},(_,z)=>z)
+ const panels=[]
+ const powerRand=randomizer(code+'#power')
+ while(panels.length<Math.ceil(n*.45)){
+  const z=panelFloors.splice(Math.floor(powerRand()*panelFloors.length),1)[0]
+  panels.push({kind:'Breaker',id:'power-'+z,x:maze.px,y:.105,z:z+.5,mode:0,lights:[]})
+ }
+ const panelTiles=new Set(panels.map(tile))
+ const available=all.filter(t=>!landings.has(t)&&!panelTiles.has(t)&&fromExit[t]>0)
  const on=z=>available.filter(t=>Math.floor(t/area)===z)
  const gap=fromExit.slice(),items=[],enemies=[]
  function place(kind,candidates,score=()=>rand(),required=false){
@@ -86,8 +95,7 @@ export function createWard(code,n){
  const fromMap=distances(map)
  place('Radar',on(0),t=>fromMap[t],true)
  const upper=available.filter(t=>t>=area)
- const deep=t=>dead(t)*10000+fromExit[t]+rand()
- place('Witch',upper,deep,true)
+ place('Witch',upper,()=>rand(),true)
  place(relics[3],upper,t=>dead(t)*10000+gap[t]*3+fromExit[t]+rand(),true)
  const floors=Array.from({length:n-1},(_,i)=>i+1)
  for(let i=0;i<3;i++){
@@ -100,40 +108,42 @@ export function createWard(code,n){
   if(z<=2||rand()<R.ammoChance)place('Ammunition',on(z),t=>gap[t]*rand())
   if(rand()<R.pipeChance)place(tools[z%3],on(z))
  }
+ const keyFloor=roll([0,n-1])
+ place('Chest key',on(keyFloor).some(t=>gap[t]>=R.itemSpacing)?on(keyFloor):available,()=>rand(),true)
  for(let z=0;z<n;z++)if(rand()<R.bandageChance)place('Bandage',on(z),t=>dead(t)+rand())
  for(const o of items){
   if(o.kind==='Revolver')o.rounds=roll(R.pistolRounds)
   if(o.kind==='Ammunition')o.rounds=roll(R.boxRounds)
  }
- // Shelves are fixed landmarks. Their contents and search state are shared.
- const shelves=[]
- for(let z=0;z<n;z++){
-  const candidates=items.filter(o=>floor(o)===z&&o.kind!=='Witch'&&anchors.has(tile(o)))
-  const hidden=candidates.find(o=>relics.includes(o.kind))||candidates.find(o=>o.kind==='Bandage'||o.kind==='Ammunition')
-  const t=hidden?tile(hidden):on(z).find(t=>anchors.has(t)&&gap[t]>0)
-  if(t===undefined)continue
-  const side=anchors.get(t),pos=center(t),id='cabinet-'+t
-  pos.x+=dirs[side][0]*.39;pos.y+=dirs[side][1]*.39
-  shelves.push({...pos,side,id,kind:'Shelf'})
-  if(hidden)hidden.shelf=id
- }
- for(const room of maze.rooms){
-  if(!['STORAGE','MORGUE','SUPPLY','ISOLATION','RECOVERY','PHARMACY'].includes(room.name))continue
-  const y=room.y===1?1.5:room.y===n-1?n-1.5:room.y
-  const shelf={kind:'Shelf',x:room.right?n-.11:.11,y,z:room.z+.5,side:room.right?1:3}
-  shelf.id='storage-'+tile(shelf)
-  const supply=items.find(o=>floor(o)===room.z&&!o.shelf&&o.kind==='Bandage')
-  if(supply)supply.shelf=shelf.id
-  shelves.push(shelf)
+ // Mount each pickup on the wall of its own cell, preserving item spacing.
+ const shelves=[],beds=[]
+ for(const o of items){
+  const t=tile(o),side=anchors.get(t)??0
+  const offset=amount=>{
+   const c=center(t)
+   o.x=c.x+dirs[side][0]*amount;o.y=c.y+dirs[side][1]*amount;o.side=side
+  }
+  if(o.kind==='Witch'){
+   offset(.22);beds.push({...center(t),x:o.x,y:o.y,side,witch:true})
+   o.height=.43;continue
+  }
+  if(o.kind===relics[3]){o.chest=true;o.height=.16;offset(.285);continue}
+  if(!anchors.has(t))continue
+  if(tools.includes(o.kind)){offset(.27);o.lean=true;continue}
+  if(o.kind==='Chest key'||o.kind==='Hospital map'||o.kind==='Radar')continue
+  const rack=o.kind==='Revolver'||o.kind==='Ammunition'||rand()<.35
+  offset(.39)
+  shelves.push({...center(t),x:o.x,y:o.y,id:'mount-'+t,side,rack})
+  o.height=rack?.526:.451
+  o.mount=rack?'rack':'shelf'
  }
  const reserved=new Set(shelves.map(tile))
  const roomWall=t=>anchors.has(t)&&!reserved.has(t)&&gap[t]>0
- const beds=[]
  function spawn(t,boss){
   const side=anchors.get(t),pos=center(t)
   pos.x+=dirs[side][0]*.265;pos.y+=dirs[side][1]*.265
   const health=roll(boss?R.enhancedHits:R.ordinaryHits)
-  beds.push({...pos,side})
+  reserved.add(t);beds.push({...pos,side})
   enemies.push({...pos,boss,crawl:!boss&&enemies.length%2===1,hp:health,maxHp:health,mode:"dormant",awake:0,stun:0,attack:0,a:(side+1)*Math.PI/2})
  }
  // Keep the carrier above the first weapon cache and off all ladder cells.
@@ -147,39 +157,76 @@ export function createWard(code,n){
   if(!pool.length)pool.push(...available.filter(t=>t>=z*area&&t<end*area&&roomWall(t)))
   spawn(pool[Math.floor(rand()*pool.length)],false)
  }
+ if(n===16){
+  const extra=upper.filter(t=>roomWall(t)&&!beds.some(b=>floor(b)===floor(center(t))))
+  spawn(extra[Math.floor(rand()*extra.length)],false)
+ }
+ // Place furniture away from occupied cells. The footprint plus the player
+ // radius never reaches a cell centre line, keeping every graph edge walkable.
+ const occupied=new Set([...landings,...items.map(tile),...beds.map(tile),...panelTiles])
+ for(let z=0;z<n;z++){
+  const list=maze.obstacles[z]=[]
+  for(const room of maze.rooms.filter(r=>r.z===z)){
+   if(list.length&&rand()<.34)continue
+   const candidates=on(z).filter(t=>{
+    const c=center(t)
+    return !occupied.has(t)&&c.x>=room.a&&c.x<room.b+1&&c.y>=room.top&&c.y<room.bottom+1
+   })
+   if(!candidates.length)continue
+   const c=center(candidates[roll([0,candidates.length-1])])
+   const x=c.x+(room.right?-.33:.33),y=c.y+(c.y<room.top+1?.33:-.33)
+   if(list.some(o=>Math.hypot(o.x-x,o.y-y)<.55))continue
+   list.push({x,y,z:z+.5,w:.27,d:.21,cart:rand()<.45})
+  }
+  const lights=[]
+  for(let x=0;x<n;x++)for(let y=0;y<n;y++){
+   const t=x+n*y+z*area
+   if(!shafts.has(t)&&((x+y+z)%3===0||x===Math.floor(n/2)&&y%2===n%2))lights.push(t)
+  }
+  const panel=panels.find(o=>floor(o)===z)
+  if(panel)for(let i=0;i<Math.min(3,Math.floor(n/2));i++)
+   panel.lights.push(lights.splice(Math.floor(powerRand()*lights.length),1)[0])
+ }
  items.push({...start,y:n-.07,kind:'Main exit',id:'exit'})
  const player=()=>({...start,trail:[tile(start)],a:0,pitch:0,hp:100,ammo:0,wraps:0,gun:false,pipe:false,slot:3,shot:0,swing:0,hit:0,notice:'',until:0})
- const state={players:[player(),player()],time:0,searched:[],enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
+ const state={players:[player(),player()],time:0,panels,chestKey:false,unlocked:false,enemies,items,books:[],alarm:false,key:false,map:false,radar:false,end:''}
  const tell=(p,text,error=false)=>{
   p.notice=text;p.until=state.time+3;p.error=error;p.event=(p.event||0)+1
   p.history=[...(p.history||[]),{i:p.event,text,error}].slice(-6)
  }
  function aimed(p,o,meters,cone){
   const d=dist(p,o)
-  const target=o.kind==='Shelf'||o.kind==='Main exit'||o.kind==='Witch'||!o.kind?0:-.44
+  const target=o.kind==='Breaker'||o.kind==='Main exit'?0:(o.height??.06)-.5
   const dot=(facing(p,o)*Math.cos(p.pitch)+target*Math.sin(p.pitch))/Math.hypot(d,target)
   return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19||target<0&&d<.57&&facing(p,o)>d*.7&&p.pitch<.25)
  }
  function focus(p){
   const near=o=>aimed(p,o,R.reach,.79)
-  return state.items.filter(o=>!o.shelf&&!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
-   ||shelves.find(o=>!state.searched.includes(o.id)&&near(o))
+  return [...state.items,...state.panels].filter(o=>!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+
  }
  function interact(p){
   let o=focus(p)
   if(!o)return
-  if(o.kind==='Shelf'){
-   const shelf=o
-   o=state.items.find(item=>item.shelf===shelf.id)
-   if(!o){state.searched.push(shelf.id);return tell(p,'Searched shelf · empty')}
-  }
   const k=o.kind
+  if(k==='Breaker'){
+   const wasOpen=o.mode>0
+   o.mode=o.mode===2?1:o.mode+1
+   return tell(p,o.mode===2?'Local circuit on · '+o.lights.length+' lamps':wasOpen?'Local circuit off':'Cover open · E to switch on')
+  }
+  if(k==='Chest key')state.chestKey=true
+  if(o.chest&&!state.unlocked){
+   if(!state.chestKey)return tell(p,'Locked · Find the chest key',true)
+   state.unlocked=true;o.height=.27
+   return tell(p,'Chest unlocked · E to take the crystal')
+  }
   if(k==='Main exit'){
    if(state.key)state.end='Escaped'
    else tell(p,'Locked · Find the Master Ward Key')
    return
   }
   if(k==='Witch'){
+   o.look=state.players.indexOf(p);o.until=state.time+3
    if(state.key)tell(p,'Back to the main exit on floor 1.')
    else if(state.books.length<5)tell(p,'The eye, three books, the crystal… '+(5-state.books.length)+' still missing.')
    else{state.books=[];state.key=true;tell(p,'Master Ward Key · Return to the exit on floor 1')}
@@ -187,7 +234,6 @@ export function createWard(code,n){
   }
   if(tools.includes(k)&&p.pipe||k==='Revolver'&&p.gun||k==='Bandage'&&p.wraps>=3)
    return tell(p,'Inventory full · Select the occupied slot and press Q to drop',true)
-  if(o.shelf)state.searched.push(o.shelf)
   if(relics.includes(k))state.books.push(k)
   if(k==='Hospital map')state.map=true
   if(k==='Radar')state.radar=true
@@ -202,7 +248,7 @@ export function createWard(code,n){
    if(recipient!==p)tell(recipient,'Ammunition from partner')
   }
   state.items.splice(state.items.indexOf(o),1)
-  tell(p,'Picked up '+k+(o.shelf?' from shelf':'')+(k==='Hospital map'?' · Floor hints unlocked':''))
+  tell(p,'Picked up '+k+(k==='Hospital map'?' · Floor hints unlocked':''))
  }
  let dropId=0
  function drop(p){
@@ -252,13 +298,34 @@ export function createWard(code,n){
   }else if(p.slot===1&&p.pipe){
    p.swing=now+R.swingTime
   }else return tell(p,'Equip a collected item')
-  const e=state.enemies.filter(e=>e.hp>0&&aimed(p,e,fire?18:2,fire?.982:.68)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+  // Sample the length of the prone torso, from the hips to the head.
+  // Test against the sight ray in 3D, including downward shots.
+  function hit(e){
+   if(!e.hp||!visible(p,e))return false
+   const d=dist(p,e)
+   if(!fire)return d*R.metres<=2&&(d<.2||facing(p,e)>d*.52)
+   if(d<.18)return true
+   const low=e.crawl&&e.awake&&now-e.awake>=R.wakeTime
+   for(const offset of low?[0,.16,.32,.46]:[0]){
+    const dx=e.x+Math.sin(e.a)*offset-p.x,dy=e.y-Math.cos(e.a)*offset-p.y
+    const range=Math.hypot(dx,dy),forward=dx*Math.sin(p.a)-dy*Math.cos(p.a)
+    if(forward<=0||range*R.metres>18||Math.abs(dx*Math.cos(p.a)+dy*Math.sin(p.a))>.14)continue
+    const height=.5+Math.tan(p.pitch)*forward
+    if(height>=-.025&&height<=(low?.41:e.boss?.82:.66))return true
+   }
+   return false
+  }
+  const e=state.enemies.filter(hit).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+  if(fire){
+   const x=p.x-Math.sin(p.a)*.037,y=p.y+Math.cos(p.a)*.037
+   if(maze.clearAt(x,y,floor(p))){p.x=x;p.y=y}
+  }
   if(!e)return
   if(!e.awake)e.awake=now
   e.flash=now+.16
   if(!fire){e.stun=now+R.stun;e.bite=0;e.mode='stunned'}
   e.hp-=R.shotDamage
-  if(e.hp<=0){e.hp=0;e.died=now;e.mode='dead';e.bite=0}
+  if(e.hp<=0){e.hp=0;e.died=now;e.mode='dead';e.bite=0;e.impact=p.a}
   if(e.hp<=0&&e.boss)state.items.push({x:e.x,y:e.y,z:e.z,id:'eye',kind:relics[4]})
  }
  function move(p,input,dt,predict=false){
