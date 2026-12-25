@@ -9,9 +9,9 @@ const files={
  'Hospital map':'map','Main exit':'exit',Witch:'witch',
  ...Object.fromEntries(relics.map((k,i)=>[k,['book','book','book','crystal','eye'][i]]))
 }
-const extras='matron porter dwarf mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
+const extras='ward_clock extinguisher med_cart transport transport_ox ward_bed ward_sash ward_leaf ward_louvre matron porter dwarf mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
 const models=new Map(),surfaces={}
-const url=file=>new URL('./assets/'+file+'?v=13-14',import.meta.url).href
+const url=file=>new URL('./assets/'+file+'?v=13-15',import.meta.url).href
 const gltf=new GLTFLoader(),textures=new T.TextureLoader()
 async function surface(name){
  const [map,normalMap,roughnessMap]=await Promise.all(['color','normal','roughness'].map(async channel=>{

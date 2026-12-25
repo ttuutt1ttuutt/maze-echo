@@ -321,6 +321,9 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
      block(board,0x383e3b,0,0,0,.322,.408,.025)
      block(board,design===3?radiograph:boards[design],0,0,.014,.295,.373,.006)
      block(board,0x837867,0,.19,.019,.11,.028,.012)
+    }else if(design===4||design===5){
+     const art=instance(board,design===4?'extinguisher':'ward_clock',design===4?.308:.252,false)
+     art.position.z=design===4?.056:.014
     }else if(design<9){
      const count=design-3
      block(board,0x52605d,0,0,0,.096*count,.279,.026)
@@ -381,17 +384,11 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
    if(o.kind!=='Chair')continue
    const chair=group(dynamic,o.x,z,o.y)
    if(o.design<2){
-    instance(chair,'wheelchair',.263)
-    if(o.design)block(chair,0x744338,0,.203,-.087,.146,.12,.033)
+    instance(chair,o.design?'transport_ox':'transport',.263)
    }else{
-    const tall=o.design>=4,h=tall?.275:.174
-    for(const x of [-.074,.074])for(const y of [-.107,.107]){
-     block(chair,0x373933,x,.023,y,.024,.044,.042)
-     block(chair,0x83857b,x,h/2+.018,y,.013,h,.013)
-    }
-    for(const y of [.061,h])block(chair,0x647772,0,y,0,.175,.019,.244)
-    if(o.design%2)block(chair,0x885439,0,h-.046,0,.142,.072,.202)
-    if(tall)block(chair,0x878c7e,0,h+.051,-.112,.17,.015,.014)
+    const cart=instance(chair,'med_cart',.27)
+    if(o.design<4)cart.scale.y*=.73
+    if(o.design%2)instance(chair,'Bandage',.096).position.set(0,o.design<4?.173:.236,0)
    }
    decor.chairs.push([chair,o]);chair.rotation.y=o.cart?pi:0
   }
@@ -445,7 +442,7 @@ export function renderer(canvas,game,code,scare=()=>{},buzz=()=>{}){
   for(const b of beds.filter(b=>floor(b)===z)){
    const frame=group(dynamic,b.x,z,b.y)
    frame.rotation.y=-b.side*pi/2
-   instance(frame,'gurney',.65)
+   instance(frame,'ward_bed',.65)
    if(b.design){
     block(frame,0x6e8581,-.18,.294,0,.215,.028,.26)
     for(const d of [-1,1])block(frame,0x6e8581,-.18,.25,.128*d,.215,.102,.011)

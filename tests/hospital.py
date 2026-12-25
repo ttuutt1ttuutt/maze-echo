@@ -37,14 +37,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.10"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.11"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.10"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.11"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -135,7 +135,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
           animateWitch(witch,1,0,false)
           animateWitch(witch,1.1,1,true)
           if(!(witch.head.rotation.y>witch.pose.spine.rotation.y&&witch.pose.spine.rotation.y>0))throw Error('Witch turn')
-          for(const key of ['revolver','medical_pipe','hand','crowbar','iv_stand','radar','book','crystal','eye','wheelchair','gurney']){
+          for(const key of ['revolver','medical_pipe','hand','crowbar','iv_stand','radar','book','crystal','eye','wheelchair','gurney','ward_clock','extinguisher','transport','transport_ox','med_cart','ward_leaf','ward_sash','ward_louvre','ward_bed']){
             if(instance(root,key,1).children[0] instanceof T.Box3Helper)throw Error(key)
           }
           if(!(instance(root,'missing',1).children[0] instanceof T.Box3Helper))throw Error('Missing fallback')
@@ -182,7 +182,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
       const game=createWard('scanner',5),s=game.state,p=s.players[0]
       p.color='#65a4ff'
       s.radar=true
-      s.items=[{...p,id:'gold',kind:'Revolver',y:p.y-2},{...p,id:'witch',kind:'Witch'}]
+      s.items=[{...p,id:'gold',kind:'Revolver',y:p.y-2},{...p,id:'witch',kind:'Witch',y:p.y-1}]
       const draw=hud(game,0,false,t=>window.marked=t),plan=document.getElementById('plan')
       const ctx=document.getElementById('radar').getContext('2d')
       const echo=()=>ctx.getImageData(62,34,1,1).data[0]
@@ -202,6 +202,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
       s.items.pop()
       s.map=true;draw(p,3,'')
       if(before===plan.toDataURL())throw Error('Map failed to reveal floor')
+      const purple=()=>{
+        const data=plan.getContext('2d').getImageData(0,0,480,480).data
+        for(let i=0;i<data.length;i+=4)if(data[i]===170&&data[i+1]===64&&data[i+2]===238)return true
+        return false
+      }
+      if(!purple())throw Error('Missing Witch marker')
+      s.radar=false;draw(p,3,'')
+      if(purple())throw Error('Witch revealed without radar')
+      s.radar=true;draw(p,3,'')
       const full=plan.toDataURL()
       document.getElementById('dimension').click()
       draw(p,3,'')

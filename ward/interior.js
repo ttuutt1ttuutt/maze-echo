@@ -81,40 +81,28 @@ export function interior(scene,game,{group,block,sign,lit,paint,matte,wall,insta
      const hinge=group(slide,.307*side)
      part.leaves.push({hinge,side})
      const panel=group(hinge,-.153*side,.397,0)
-     block(panel,0x36534f,0,0,0,.304,.785,.04)
-     for(const face of [-1,1]){
-      block(panel,steel,0,-.305,.023*face,.29,.143,.007)
-      block(panel,0x172c31,0,.154,.022*face,.128,.238,.008)
-      block(panel,0x496665,0,.154,.027*face,.102,.207,.004)
-      block(panel,brass,-.109*side,-.03,.031*face,.018,.118,.019)
-     }
+     const leaf=instance(panel,'ward_leaf',.785,false)
+     leaf.scale.x*=side
+     block(panel,new T.MeshStandardMaterial({color:0x6d908a,transparent:true,opacity:.46,roughness:.28}),0,.161,0,.164,.293,.003)
     }
     continue
    }
    if(vent){
-    block(slide,trim,0,.245,0,.605,.465,.025)
-    for(const side of [-1,1]){
-     block(slide,steel,side*.284,.244,.018,.018,.455,.012)
-     for(let i=0;i<5;i++)block(g,brass,side*.31,.043+i*.102,.052,.011,.011,.009)
-    }
-    for(let j=0;j<11;j++)block(slide,steel,0,.064+.036*j,.013,.54,.014,.024).rotation.x=-.38
+    instance(slide,'ward_louvre',.605,false).position.y=.24
     block(g,sign('SERVICE  •  F'+(1+Math.floor(fixtures[o.other].z))),0,.62,.041,.445,.089,.009)
    }else{
-    block(g,steel,0,low,0,w,.036,.135)
+    block(g,steel,0,low,0,w,.018,.083)
     const glass=new T.MeshStandardMaterial({color:0x899c91,transparent:true,opacity:.51,roughness:.45})
     for(const side of [-1,1]){
      const panel=group(side<0?slide:g,.198*side,.506,side*.019)
      block(panel,glass,0,0,0,.38,.501,.009)
-     for(const j of [-1,0,1]){
-      block(panel,trim,.193*j,0,0,.013,.502,.022)
-      block(panel,trim,0,.244*j,0,.395,.014,.025)
-     }
+     instance(panel,'ward_sash',.501,false)
     }
-    block(slide,brass,-.04,.448,.006,.015,.084,.025)
     block(g,sign('F'+(1+Math.floor(fixtures[o.other].z))+'  •  FIRE ESCAPE'),0,.863,.04,.45,.074,.01)
    }
    const knot=part.knot=group(live,.239,vent?.39:.298,.074)
-   block(g,brass,.239,knot.position.y,.052,.055,.05,.061)
+   const anchor=new T.Mesh(new T.TorusGeometry(.029,.006,8,20),matte(brass))
+   anchor.position.set(.239,knot.position.y,.061);g.add(anchor)
    for(let i=0;i<3;i++)rope(knot,Array.from({length:13},(_,j)=>[.032*Math.cos(j*Math.PI/6),.032*Math.sin(j*Math.PI/6),i*.014]),.007)
    rope(knot,[[0,0,.025],[.021,-.064,.034],[.008,-.14,.045],[-.029,-.246,.074]])
    if(!vent)rope(knot,[[0,0,0],[0,.019,-.09],[0,-.012,-.18],[.015,-.26,-.21]])

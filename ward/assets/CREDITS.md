@@ -39,3 +39,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### V1.11 hospital fixtures
+Original vertex-painted meshes made for Ward 13. The door leaf, sash, louvres, clock, extinguisher, two transport chairs, medicine cart and bed use the existing detail texture set.

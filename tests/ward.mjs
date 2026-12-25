@@ -228,12 +228,12 @@ console.log('Hearing escalation and extraction patrol speed passed')
  me.bag[0]={kind:'Revolver',rounds:7,count:1}
  keys.drop++;run(1)
  const gun=state.items.find(o=>o.id.startsWith('drop-'))
- run(5);assert(Math.abs(gun.roll)>.2)
+ run(5);assert(Math.abs(gun.roll)>.05&&Math.abs(gun.roll)<.2)
  assert(gun.flight&&gun.height>0&&gun.rounds===7&&!me.bag[0])
  run(65)
  assert(Math.abs(Math.sin(gun.roll))<.01)
  assert(!gun.flight&&!gun.height&&world.maze.clearAt(gun.x,gun.y,floor(gun)))
- assert(gun.y<me.y)
+ assert(gun.y<me.y-.75)
  Object.assign(me,{x:gun.x,y:gun.y+.08})
  keys.pick++;run(1)
  assert(me.bag[0].rounds===7&&!state.items.includes(gun))
@@ -432,7 +432,7 @@ console.log('Smooth crouch and melee cooldown passed')
   s.ropes=0;press();press();assert(!p.travel)
   s.ropes=1;press();assert.equal(p.travel.kind,'Tie rope')
   run(50);assert(world.pass.controls(o).tied&&!s.ropes)
-  keys.crouch=true;run(14);press();assert.equal(p.travel.kind,kind)
+  keys.crouch=false;run(14);press();assert.equal(p.travel.kind,kind)
   run(20);assert.equal(p.z,o.z)
   run(280);assert(!p.travel)
   assert.equal(world.tile(p),lower.t)
@@ -488,3 +488,44 @@ console.log('Doors, crouch barriers, rope travel, first aid, bleeding, pursuit a
  }
 }
 console.log('Friction stops wheelchairs, bodies and floor tools')
+
+// Open ducts allow normal movement up to the shaft, even before tying a rope.
+{
+ const g=createWard('duct',8),s=g.state,p=s.players[0],v=g.fixtures.find(o=>o.kind==='Vent')
+ s.enemies.forEach(e=>e.hp=0)
+ Object.assign(p,g.center(v.t))
+ const k={a:Math.atan2(v.dx,-v.dy),pitch:0,f:0,r:0,slot:3,pick:1,use:0,drop:0}
+ const walk=(f,n)=>{k.f=f;while(n--)g.tick(.025,[k])}
+ walk(0,25);walk(1,38)
+ assert((p.x-v.x)*v.dx>.5&&p.crouch>.95)
+ assert.equal(g.focus(p),v)
+ walk(-1,38);assert((p.x-v.x)*v.dx<-.28)
+}
+for(const kind of ['player','patient','chair','tool']){
+ const g=createWard('push-door',8),s=g.state,d=g.fixtures.find(o=>o.kind==='Door')
+ const p=s.players[0],e=s.enemies[0],tool={kind:'Medical pipe',id:'test',height:0}
+ const body={player:p,patient:e,chair:g.chairs[0],tool}[kind]
+ s.enemies.forEach(a=>a.stun=10)
+ if(kind==='tool')s.items.push(tool)
+ Object.assign(body,{x:d.x,y:d.y,z:d.z})
+ s.time=1;s.latches[d.id]={open:true,at:0}
+ g.pass.operate(p,d,()=>assert.fail('Door refused to close'))
+ for(let i=0;i<25;i++)g.tick(.025,[{a:0,pitch:0,f:0,r:0,slot:3,pick:0,use:0,drop:0}])
+ assert(!g.pass.controls(d).open)
+ assert(!g.pass.blocked(body.x,body.y,floor(d),1,kind==='chair'?.135:.185),kind)
+}
+{
+ const g=createWard('listen',5),s=g.state,p=s.players[0],e=s.enemies[0]
+ const k={a:0,pitch:0,f:0,r:0,slot:0,pick:0,use:0,drop:0,crouch:true}
+ s.enemies.forEach(a=>a.hp=0)
+ Object.assign(e,{x:p.x,y:p.y-.8,z:p.z,a:0,hp:3,awake:-3})
+ p.crouch=1
+ g.tick(.025,[k]);assert.equal(e.mode,'patrol')
+ k.crouch=false;p.crouch=0;e.a=0
+ g.tick(.025,[k]);assert.equal(e.mode,'chase')
+ e.a=0;e.y=p.y-1.65;e.stun=2;e.seenUntil=0
+ p.bag[0]={kind:'Bandage',count:1};k.drop=1
+ for(let i=0;i<30;i++)g.tick(.025,[k])
+ assert.equal(e.lastSeen,g.tile(p));assert(e.seenUntil>s.time)
+}
+console.log('Walkable duct, door displacement, stealth and dropped item alerts passed')

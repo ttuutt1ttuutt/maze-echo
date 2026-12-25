@@ -1,7 +1,7 @@
 // World units are 3 m. Integrate in short steps so the narrowest props
 // cannot tunnel through a partition on a slow frame.
 export function dynamics(game,state){
- const {maze,chairs,pass,tile,n}=game
+ const {maze,chairs,pass,tile,n,fixtures,impact}=game
  const floor=o=>Math.floor(o.z)
  // Capsules along the model's long axis, in the same units as the GLBs.
  const shapes={'Medical pipe':[.195,.037],Crowbar:[.195,.039],'IV stand':[.235,.062],
@@ -93,6 +93,7 @@ export function dynamics(game,state){
     o.z--;o.height+=1;return
    }
    o.height=0
+   if(!air.landed){impact(o,air);air.landed=true}
    if(Math.abs(air.v)>.72){
     air.v*=-.19;air.turn*=.32;o.vx*=.55;o.vy*=.55
     return
@@ -108,7 +109,35 @@ export function dynamics(game,state){
   const factor=1-friction*dt/speed
   o.vx*=factor;o.vy*=factor
  }
+ // Resolve a moving leaf against the whole body before regular movement resumes.
+ // Prefer the direction of swing, falling back to the other side if pinned.
+ function sweepDoors(dt){
+  for(const o of fixtures){
+   const latch=pass.controls(o)
+   if(latch.at==null||state.time-latch.at>.54+dt)continue
+   const z=floor(o),direction=o.swing*(latch.open?-1:1)
+   function displace(a,r){
+    if(floor(a)!==z||!pass.near(o,a.x,a.y,.32+r)||a.climb||a.travel)return
+    const fits=(x,y)=>!pass.blocked(x,y,z,1,r)&&maze.clearAt(x,y,z,r,a)
+    if(!pass.blocked(a.x,a.y,z,1,r))return
+    for(const side of [direction,-direction]){
+     for(let i=1;i<=65;i++){
+      const x=a.x+side*o.dx*i*.01,y=a.y+side*o.dy*i*.01
+      if(!fits(x,y))continue
+      a.x=x;a.y=y
+      if(a.kind){a.moved=true;a.vx=side*o.dx*.36;a.vy=side*o.dy*.36}
+      return
+     }
+    }
+   }
+   for(const p of state.players)displace(p,.185)
+   for(const e of state.enemies)displace(e,.185)
+   for(const c of chairs)displace(c,.135)
+   for(const a of state.items)if(movable(a)||a.flight)displace(a,shapes[a.kind]?.[0]??.066)
+  }
+ }
  function advance(dt){
+  sweepDoors(dt)
   const count=Math.ceil(dt*90),step=dt/count
   for(let i=0;i<count;i++){
    for(const o of chairs)if(o.vx!=null)drift(o,step,.135,1.1)

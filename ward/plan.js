@@ -124,8 +124,14 @@ export function hospitalPlan(game,duo,mark){
   }
   for(const o of state.items){
    const z=floor(o)
-   if(!discovered.has(o.id)||!cube&&level!==z)continue
+   const witch=o.kind==='Witch'&&state.map&&state.radar
+   if((!witch&&!discovered.has(o.id))||(!cube&&level!==z))continue
    plane(z);ctx.translate(o.x,o.y);ctx.rotate(-a);ctx.scale(1/u,(cube?1.78:1)/u)
+   if(witch){
+    ctx.beginPath();ctx.arc(0,0,10,0,2*Math.PI)
+    ctx.fillStyle='#aa40ee';ctx.strokeStyle='#39105d';ctx.lineWidth=3;ctx.fill();ctx.stroke()
+    continue
+   }
    ctx.fillStyle=z===level?'#31fb99':'#67ab86';ctx.strokeStyle='#063c2a';ctx.lineWidth=3
    ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(8,0);ctx.lineTo(0,9);ctx.lineTo(-8,0)
    ctx.closePath();ctx.fill();ctx.stroke()

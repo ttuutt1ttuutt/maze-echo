@@ -98,6 +98,12 @@ export function passage(game,state){
   }
   return false
  }
+ // Walk along the service duct up to its shaft. The rope is needed only for the vertical leg.
+ function ductAt(x,y,z){
+  return fixtures.find(o=>o.kind==='Vent'&&Math.floor(o.z)===z&&controls(o).open&&
+   state.time-controls(o).at>=.48&&Math.abs(y-o.y)<.11&&
+   (x-o.x)*o.dx>=-.26&&(x-o.x)*o.dx<=.83)
+ }
  function prompt(o){
   const l=controls(o)
   if(o.kind==='First aid')return state.refill>state.time?'Refilling · '+timer(state.refill-state.time):'Take bandage'
@@ -106,7 +112,7 @@ export function passage(game,state){
   if(!l.open)return 'Open '+o.kind.toLowerCase()
   if(!l.tied&&o.lower)return 'Tie rope above on F'+(1+Math.floor(fixtures[o.other].z))
   if(!l.tied)return state.ropes?'Tie rope':'Find a rope'
-  return 'Crouch · '+o.kind+' to F'+(1+Math.floor(fixtures[o.other].z))
+  return 'Climb '+o.kind.toLowerCase()+' to F'+(1+Math.floor(fixtures[o.other].z))
  }
  function operate(p,o,tell,storeItem){
   const l=state.latches[o.id]??={}
@@ -120,7 +126,6 @@ export function passage(game,state){
   if(o.kind==='Fallen cabinet')return tell(p,prompt(o))
   if(o.kind==='Door'){
    if(state.time-l.at<.54)return
-   if(l.open&&[...state.players,...state.enemies,...state.items,...game.chairs].some(a=>Math.floor(a.z)===Math.floor(o.z)&&near(o,a.x,a.y,.24)))return tell(p,'Doorway blocked')
    l.open=!l.open;l.at=state.time
    return
   }
@@ -132,7 +137,6 @@ export function passage(game,state){
    state.ropes--;p.travel={kind:'Tie rope',t:0,duration:1.15,id:o.id}
    return
   }
-  if(p.crouch<.8)return tell(p,'Press C to crouch first')
   const vent=o.kind==='Vent'
   const dst=center(fixtures[o.other].t)
   if(!maze.clearAt(dst.x,dst.y,Math.floor(dst.z)))return tell(p,'Landing obstructed')
@@ -147,6 +151,7 @@ export function passage(game,state){
   if(a.dst){
    // Cross the sill or crawl through the horizontal duct before descending.
    const out=smooth(t/.29),back=smooth((t-.71)/.29),vent=a.kind==='Vent'
+   if(vent)p.crouch=Math.min(1,(p.crouch||0)+dt*6)
    const depth=vent?.78:.34
    p.x=mix(mix(a.x,o.x+o.dx*depth,out),a.dst.x,back)
    const align=smooth(t/.115),leave=smooth((t-.79)/.21)
@@ -160,7 +165,7 @@ export function passage(game,state){
   }
   p.travel=null
  }
- return {blocked,controls,operate,travel,prompt,near}
+ return {ductAt,blocked,controls,operate,travel,prompt,near}
 }
 export function timer(seconds){
  const s=Math.max(0,Math.ceil(seconds))

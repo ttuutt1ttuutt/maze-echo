@@ -235,7 +235,20 @@ export function createWard(code,n){
   list.forEach((o,i)=>o.design=i%Math.max(2,Math.ceil(list.length/5)))
  }
  const pass=passage({maze,center,fixtures,chairs},state)
- const physics=dynamics({maze,pass,chairs,n,tile},state)
+ function alert(e,p){
+  e.awake||=state.time
+  e.lastSeen=tile(p);e.seenUntil=state.time+5
+  e.a=Math.atan2(p.x-e.x,e.y-p.y);e.waypoint=null
+ }
+ function impact(o,air){
+  const source=state.players[air.owner]
+  if(!source)return
+  const range=1.8*(air.quiet?.48:1)
+  for(const e of state.enemies){
+   if(e.hp&&floor(o)===floor(e)&&dist(e,o)<range&&visible(e,o))alert(e,air.origin)
+  }
+ }
+ const physics=dynamics({maze,pass,chairs,n,tile,fixtures,impact},state)
  const tell=(p,text,error=false)=>{
   p.notice=text;p.until=state.time+3;p.error=error;p.event=(p.event||0)+1
   p.history=[...(p.history||[]),{i:p.event,text,error}].slice(-6)
@@ -247,6 +260,8 @@ export function createWard(code,n){
   return d*R.metres<=meters&&visible(p,o)&&(dot>cone||d<.19||target<0&&d<.57&&facing(p,o)>d*.7&&p.pitch<.25)
  }
  function focus(p){
+  const duct=pass.ductAt(p.x,p.y,floor(p))
+  if(duct&&(p.x-duct.x)*duct.dx>=-.22)return duct
   const near=o=>aimed(p,o,R.reach,.79)
   const item=[...state.items,...state.panels].filter(o=>!o.flight&&near(o)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
   const feature=fixtures.find(o=>floor(p)===floor(o)&&dist(p,o)<.82&&
@@ -327,10 +342,11 @@ export function createWard(code,n){
   if(!item)return tell(p,'Nothing equipped to drop',true)
   const {kind,rounds}=item
   if(--item.count===0)p.bag[p.slot]=null
-  const speed=.82*Math.cos(p.pitch)
+  const speed=1.58*Math.cos(p.pitch)
   state.items.push({kind,rounds,id:'drop-'+(++dropId),x:p.x,y:p.y,z:p.z,height:.39-.17*(p.crouch||0),
    vx:speed*Math.sin(p.a),vy:-speed*Math.cos(p.a),spin:-p.a||0,
-   flight:{v:.15+.75*Math.sin(p.pitch),turn:2.6}})
+   flight:{v:.29+1.15*Math.sin(p.pitch),turn:.42,owner:state.players.indexOf(p),
+    origin:{x:p.x,y:p.y,z:p.z},quiet:p.crouch>.5}})
   tell(p,'Dropped '+kind)
  }
  function use(p){
@@ -374,7 +390,7 @@ export function createWard(code,n){
    if(maze.clearAt(x,y,floor(p))&&!pass.blocked(x,y,floor(p),p.crouch)){p.x=x;p.y=y}
   }
   if(!e)return
-  if(!e.awake)e.awake=now
+  alert(e,p)
   e.flash=now+.16
   if(!fire){e.stun=now+R.stun;e.bite=0;e.mode='stunned'}
   e.hp-=R.shotDamage
@@ -384,8 +400,9 @@ export function createWard(code,n){
  function move(p,input,dt,predict=false){
   if(!p.hp)return
   if(p.travel){pass.travel(p,dt,predict);return}
+  const duct=pass.ductAt(p.x,p.y,floor(p))
   const underneath=p.crouch>=.8&&fixtures.some(o=>o.kind==='Fallen cabinet'&&floor(o)===floor(p)&&pass.near(o,p.x,p.y,.30))
-  p.crouch=(p.crouch||0)+((underneath||input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
+  p.crouch=(p.crouch||0)+((duct||underneath||input.crouch===true?1:0)-(p.crouch||0))*(1-Math.exp(-dt*12))
   p.running=input.run===true&&p.crouch<.1;p.a=input.a;p.pitch=input.pitch;p.slot=input.slot
   if(!predict&&Number.isSafeInteger(input.mark)&&input.mark>(p.mark||0)){
    p.mark=input.mark
@@ -415,13 +432,19 @@ export function createWard(code,n){
   const s=Math.sin(p.a),c=Math.cos(p.a),step=dt*R.speed*(p.running?1.4:1-.48*p.crouch)/Math.max(1,Math.hypot(input.f,input.r))
   const x=p.x+(s*input.f+c*input.r)*step,y=p.y+(-c*input.f+s*input.r)*step
   physics.push(p,x-p.x,y-p.y,predict)
-  const free=(x,y)=>maze.clearAt(x,y,floor(p))&&!pass.blocked(x,y,floor(p),p.crouch)
+  const free=(x,y)=>pass.ductAt(x,y,floor(p))||
+   (maze.clearAt(x,y,floor(p))&&!pass.blocked(x,y,floor(p),p.crouch))
   if(free(x,p.y))p.x=x
   if(free(p.x,y))p.y=y
   if(predict)return
   if(p.trail.at(-1)!==tile(p)){
    p.trail.push(tile(p))
    if(p.trail.length>16)p.trail.shift()
+  }
+  if(duct&&(p.x-duct.x)*duct.dx>0){
+   if(input.pick!==p.pick){p.pick=input.pick;if(p.pick)interact(p)}
+   p.drop=input.drop;p.use=input.use
+   return
   }
   if(input.drop!==p.drop){p.drop=input.drop;if(p.drop)drop(p)}
   if(input.pick!==p.pick){p.pick=input.pick;if(p.pick){interact(p);p.equipped=p.slot}}
@@ -462,7 +485,7 @@ export function createWard(code,n){
   }
   for(const p of alive)if(!p.bleed&&p.heal!==now&&p.hp<100&&now-p.hit>=R.regenDelay-.45)
    p.hp=Math.min(100,p.hp+dt*R.regenRate)
-  const targets=alive.filter(p=>!p.climb&&!p.travel).map(p=>{
+  const targets=alive.filter(p=>!p.climb&&!p.travel&&p.x>=0&&p.x<n).map(p=>{
    const root=tile(p)
    const old=paths.get(p)
    if(old?.root===root)return old
@@ -487,7 +510,7 @@ export function createWard(code,n){
    const nearby=targets.filter(v=>v.d[t]>=0).sort((a,b)=>a.d[t]-b.d[t])
 
    if(!e.awake){
-    if(state.key||nearby.some(v=>floor(v.p)===floor(e)&&((dist(v.p,e)*R.metres<=R.wakeDistance*sense&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965))))e.awake=now
+    if(state.key||nearby.some(v=>floor(v.p)===floor(e)&&((dist(v.p,e)*R.metres<=R.wakeDistance*sense*(1-.55*(v.p.crouch||0))&&v.d[t]<=3*sense)||now>=16.32&&aimed(v.p,e,R.beamRange*sense,.965))))e.awake=now
     else continue
    }
    if(now-e.awake<R.wakeTime){e.mode='waking';continue}
@@ -501,8 +524,10 @@ export function createWard(code,n){
     e.bite=0;e.snap=now;e.attack=now+R.swipeCooldown
    }
    if(now<(e.snap??-1)+R.recovery){e.mode=now-e.snap<.16?'bite':'recover';continue}
-   // Hearing wakes patients. Only a clear 110 degree view acquires a target.
-   const target=nearby.find(({p})=>dist(e,p)<=8*sense&&facing(e,p)>=dist(e,p)*.574&&visible(e,p))
+   // Close contact overrides the sight cone. Crouching muffles movement.
+   const target=nearby.find(({p})=>visible(e,p)&&(
+    dist(e,p)<.94*(1-.55*(p.crouch||0))||
+    dist(e,p)<=8*sense*(1-.35*(p.crouch||0))&&facing(e,p)>=dist(e,p)*.574))
    if(target){
     e.lastSeen=target.root;e.seenUntil=now+5
     e.waypoint=null
