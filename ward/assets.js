@@ -11,7 +11,7 @@ const files={
 }
 const extras='ward_clock extinguisher med_cart transport transport_ox ward_bed ward_sash ward_leaf ward_louvre matron porter dwarf mask glasses headlamp coat gown zombie_patient survivor hand flashlight wheelchair gurney chest lid rack shelf desk monitor breaker cover lever'
 const models=new Map(),surfaces={}
-const url=file=>new URL('./assets/'+file+'?v=13-15',import.meta.url).href
+const url=file=>new URL('./assets/'+file+'?v=13-16',import.meta.url).href
 const gltf=new GLTFLoader(),textures=new T.TextureLoader()
 async function surface(name){
  const [map,normalMap,roughnessMap]=await Promise.all(['color','normal','roughness'].map(async channel=>{
@@ -27,6 +27,10 @@ async function surface(name){
   color:map?0xffffff:0x797975,normalScale:new T.Vector2(.55,.55)})
 }
 export const loaded=Promise.all([
+ textures.loadAsync(url('textures/cast.png')).then(map=>{
+  map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+  surfaces.cast=map
+ }),
  ...['wall','floor','ceiling','detail'].map(surface),
  ...Array.from(new Set([...Object.values(files),...extras.split(' ')]),async name=>{
   try{
@@ -37,9 +41,16 @@ export const loaded=Promise.all([
  })
 ]).then(()=>{
  // Only add weave/grain to the bundled vertex-painted meshes. Keep authored maps intact.
- for(const {scene} of models.values())scene.traverse(m=>{
+ for(const [name,{scene}] of models)scene.traverse(m=>{
   if(!m.isMesh||!m.geometry.attributes.color||!m.geometry.attributes.uv)return
   const mat=m.material
+  if(mat.name==='Portrait'){
+   mat.map=surfaces.cast
+   mat.emissiveMap=surfaces.cast
+   mat.emissive.setScalar(.065)
+   return
+  }
+  if(["survivor","porter","matron","dwarf"].includes(name))return
   if(!mat.isMeshStandardMaterial||mat.map)return
   for(const channel of ['map','normalMap','roughnessMap'])mat[channel]??=surfaces.detail[channel]
   mat.normalScale.setScalar(.32)

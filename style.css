@@ -117,4 +117,18 @@ meter{width:11vw;accent-color:#a3e0ba}
 .expanded #floors{display:flex;padding:0 6px 7px;gap:3px}
 #floors button{flex:1;padding:6px 0;font: bold 14px monospace;background:#32473f;color:#fff6dc}
 #floors button:disabled{opacity:.5}
-#appearance #portrait{flex:0 0 66px;height:66px;border-radius:6px;background:#19242a url(ward/assets/portraits.jpg) 0 center/400% auto no-repeat;border:1px solid #547068}
+#appearance #portrait{flex:0 0 66px;height:66px;border-radius:6px;background:#19242a url(ward/assets/portraits.jpg?v=112) 0 center/400% auto no-repeat;border:1px solid #547068}
+#lobby{position:relative}
+#cast{position:absolute;top:148px;right:0;width:min(56%,calc(100% - 450px));text-align:center}
+#modelView{display:block;width:100%;height:clamp(445px,69vh,675px);cursor:grab;touch-action:none;mask-image:linear-gradient(black 75%,transparent);background:radial-gradient(ellipse,#20333188,transparent 68%)}
+#modelView:active{cursor:grabbing}
+#cast small{color:#c2dad3;background:#06110fcc;padding:8px 14px;border-radius:4px}
+@media(max-width:840px){
+ #cast{position:relative;top:auto;width:100%;margin-top:12px}
+ #modelView{height:265px}
+ #lobby article{margin:16px auto}
+ #cast:not([hidden])+article h1{font-size:44px;margin-bottom:6px}
+ #cast:not([hidden])+article>small{display:none}
+}
+.lobby:has(#cast:not([hidden])):before{filter:blur(6px) brightness(.95) saturate(.7);background-position:right center}
+.lobby:has(#cast:not([hidden])):after{background:linear-gradient(90deg,#060c0b 18%,#060d0ce8 42%,#08161555 82%,#03080799)}

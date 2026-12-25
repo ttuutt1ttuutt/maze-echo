@@ -42,3 +42,7 @@ SOFTWARE.
 
 ### V1.11 hospital fixtures
 Original vertex-painted meshes made for Ward 13. The door leaf, sash, louvres, clock, extinguisher, two transport chairs, medicine cart and bed use the existing detail texture set.
+
+## V1.12 survivor cast
+
+The four survivors retain adapted MakeHuman arm and hand geometry. Their new heads, swept hair, beards, cap, uniforms and glasses are original Ward 13 geometry. The shared face texture was generated from the selected stylized cast concept. The lobby thumbnails show the actual models.

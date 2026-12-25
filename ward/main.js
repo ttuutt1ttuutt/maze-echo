@@ -53,7 +53,7 @@ function enableSound(){
   if(!sound&&window.AudioContext)sound=audio()
  }catch(error){console.warn('Starting without sound',error)}
 }
-let renderer,usingBasic=false
+let renderer,closePreview,usingBasic=false
 function useBasic(error){
  if(usingBasic)return
  usingBasic=true
@@ -83,6 +83,7 @@ function start(){
  }catch(e){
   console.error(e);notify('Could not prepare this ward. Please try again.');return
  }
+ closePreview?.()
  active=true
  last=0
  $('lobby').hidden=true;$('game').hidden=false
@@ -366,7 +367,14 @@ function engineReady(){
  ready()
 }
 const loadTimer=setTimeout(engineReady,12000)
-import('./scene.js').then(async module=>{await module.loaded;renderer=module.renderer})
+import('./scene.js').then(async module=>{
+  await module.loaded
+  renderer=module.renderer
+  if(!active&&$('modelView').getContext('webgl2',{alpha:true,antialias:true})){
+   try{closePreview=module.preview($('modelView'))}
+   catch(error){$('cast').hidden=true;console.warn('Preview unavailable',error)}
+  }
+ })
  .catch(error=>console.warn('3D engine unavailable',error))
  .finally(()=>{
   clearTimeout(loadTimer)

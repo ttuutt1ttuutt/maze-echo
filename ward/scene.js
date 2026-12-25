@@ -39,27 +39,32 @@ function survivor(scene,avatar){
  const small=avatar==='dwarf'
  const rig=actor(scene,avatar,small?.52:.62)
  if(small&&rig.head){
-  rig.head.scale.setScalar(1.26)
+  rig.head.scale.setScalar(1.08)
   rig.bone('Spine').scale.x=1.14
  }
  function customize(q){
   // The bundled survivor's uniform is vertex-painted teal.
   const tint=new T.Color(q.color||'#4cd5bc')
   rig.model.traverse(m=>{
-   if(!m.isSkinnedMesh||!m.geometry.attributes.color)return
+   if(!m.isSkinnedMesh||m.material.name==='Portrait'||!m.geometry.attributes.color)return
+   m.userData.tinted=true
    m.geometry=m.geometry.clone()
    const c=m.geometry.attributes.color
    for(let i=0;i<c.count;i++){
     const green=c.getY(i)
-    if(green>c.getX(i)*3&&green>c.getZ(i)){
-     const fade=green/.24
+    if(green>c.getX(i)*2.4&&green>=c.getZ(i)){
+     const fade=green/.33
      c.setXYZ(i,tint.r*fade,tint.g*fade,tint.b*fade)
     }
    }
   })
   const extra={'Glasses':'glasses','Face mask':'mask','Headlamp':'headlamp'}[q.accessory]
   const coat={'Lab coat':'coat','Patient gown':'gown'}[q.outfit]
-  if(extra&&rig.head)instance(rig.head,extra,extra==='headlamp'?.163:.22,false)
+  if(extra&&rig.head){
+   const accessory=instance(rig.head,extra,extra==='headlamp'?.163:extra==='mask'?.238:.24,false)
+   if(extra==='mask')accessory.position.set(0,-.058,small?-.021:.016)
+   if(extra==='headlamp')accessory.position.set(0,-.065,.012)
+  }
   if(coat&&rig.bone('Spine'))instance(rig.bone('Spine'),coat,.96,false)
  }
  const grip=rig.bone('HandR')||rig.body
@@ -84,6 +89,76 @@ function survivor(scene,avatar){
   animateSurvivor(rig,q,time,slot,[1,3,4].includes(slot)?swingPhase(q.swing-time):0)
  }
 }
+// Reuse the co-op character and its equipment bindings in the fitting view.
+// Render on input only, so an idle lobby doesn't run a second game loop.
+export function preview(canvas){
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,8)
+ const r=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
+ const light=(color,power,x,y,z)=>{
+  const source=new T.DirectionalLight(color,power)
+  source.position.set(x,y,z);scene.add(source)
+ }
+ light(0xffdfbe,2.05,-3,4,4)
+ light(0x91ddea,2.9,2,2,-3)
+ scene.add(new T.HemisphereLight(0xe4f4ff,0xcbbdb5,1.65))
+ const stage=new T.Group()
+ scene.add(stage)
+ const form=document.getElementById('setup')
+ let angle=-.24,previous,draw,person,frame,disposed=false
+ function paint(){
+  if(disposed||!canvas.clientWidth)return
+  const w=canvas.clientWidth,h=canvas.clientHeight
+  const half=person.avatar==='dwarf'?.149:.158
+  camera.position.set(0,person.avatar==='dwarf'?.397:.49,2)
+  camera.left=-half*w/h;camera.right=-camera.left
+  camera.top=half;camera.bottom=-half
+  camera.updateProjectionMatrix()
+  r.setPixelRatio(Math.min(devicePixelRatio,1.6))
+  r.setSize(w,h,false)
+  person.a=Math.PI-angle
+  draw(person,0,true)
+  r.render(scene,camera)
+ }
+ function clear(){
+  stage.traverse(o=>{if(o.userData.tinted)o.geometry.dispose()})
+  stage.clear()
+ }
+ function change(){
+  clear()
+  const get=id=>document.getElementById(id).value
+  person={avatar:get('avatar'),color:get('shirt')||'#4cd5bc',accessory:get('accessory'),outfit:get('outfit'),
+   x:0,y:0,z:.5,pitch:0,slot:3,bag:[]}
+  draw=survivor(stage,person.avatar)
+  paint()
+ }
+ function rotate(by){
+  angle+=by
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(paint)
+ }
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);previous=e.clientX}
+ canvas.onpointermove=e=>{
+  if(!canvas.hasPointerCapture(e.pointerId))return
+  rotate((e.clientX-previous)*.012);previous=e.clientX
+ }
+ canvas.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();rotate(e.key==='ArrowLeft'?-.25:.25)
+  }
+ }
+ canvas.ondblclick=()=>rotate(-angle)
+ const update=e=>{if(['avatar','shirt','outfit','accessory'].includes(e.target.id))change()}
+ form.addEventListener('change',update)
+ canvas.parentElement.hidden=false
+ change()
+ const observer=new ResizeObserver(paint)
+ observer.observe(canvas)
+ return ()=>{
+  disposed=true;observer.disconnect();cancelAnimationFrame(frame)
+  form.removeEventListener('change',update)
+  clear();r.dispose();canvas.parentElement.hidden=true
+ }
+}
+
 function batch(root){
  const sets=new Map()
  root.updateMatrixWorld(true)

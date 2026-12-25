@@ -37,14 +37,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
                 return k.includes("webgl")?null:original.call(this,k,...args)
             }""")
     a.goto(url)
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.11"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.12"
     a.click(".classic")
     a.wait_for_selector("#map")
     a.goto(url)
     a.evaluate("localStorage.setItem('maze-player','Alex')")
     a.click(".ward")
     a.wait_for_load_state()
-    assert a.is_visible(".version") and a.inner_text(".version")=="V1.11"
+    assert a.is_visible(".version") and a.inner_text(".version")=="V1.12"
     assert a.input_value("#nickname")=="Alex"
     size='16' if '--expert' in sys.argv else '8' if '--large' in sys.argv else '5'
     a.select_option('#size',size)
@@ -102,7 +102,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
             const m=surfaces[name]
             if(!m.map||!m.normalMap||!m.roughnessMap)throw Error(name)
           }
-          for(const name of ['zombie_patient','witch','survivor']){
+          for(const name of ['zombie_patient','witch','survivor','porter','matron','dwarf']){
             const rig=actor(root,name,.62)
             const bounds=new T.Box3().setFromObject(rig.body,true)
             if(Math.abs(bounds.min.y)>.001||Math.abs(bounds.max.y-.62)>.001)throw Error('Bad bind pose')
@@ -112,6 +112,17 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
             }
           }
           const {animatePatient,animateSurvivor,animateWitch}=await import('./ward/poses.js')
+          for(const name of ['survivor','porter','matron','dwarf']){
+            const rig=actor(root,name,.62)
+            let face
+            rig.model.traverse(o=>{if(o.material?.name==='Portrait')face=o})
+            if(!face?.isSkinnedMesh||!face.material.map||!face.skeleton.bones.includes(rig.head))throw Error(name+' face')
+            const p={x:0,y:0,a:0,pitch:0,shot:0}
+            animateSurvivor(rig,p,0,-1,0)
+            p.y=-.08;p.pitch=.8
+            animateSurvivor(rig,p,.1,0,0)
+            if(rig.head.rotation.x<.3||!rig.pose.weight)throw Error(name+' motion')
+          }
           const patient=actor(root,'zombie_patient',.62)
           const e={x:0,y:0,a:0,awake:1,crawl:true}
           animatePatient(patient,e,4)
